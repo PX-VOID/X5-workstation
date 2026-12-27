@@ -140,7 +140,7 @@ Android 14): arm64 proot runs Alpine `sh` and `apk-tools`.
 - Own shell, core file/text commands, and later X5 tools: native Rust for
   `aarch64-linux-android` (Option C). This is already the X5 architecture. It
   gives the smallest payload and no runtime layer.
-- `git`, `nano`, Python, and agent CLIs (`opencode`, `freebuff`): the
+- `git`, `nano`, Python, and agent CLIs: the
   proot-style Alpine userland (Option B).
 - Option A is kept as a fallback: if proot fails on a real arm64 device,
   bundle static musl tools (or static builds of each needed tool) instead.
@@ -154,7 +154,7 @@ native port of every third-party tool is too large for Phase 6.
 
 Arm64 proot is confirmed on one real device (Android 14). Still check a low-RAM
 Android 8+ device (API 26-28) before Phase 6: run arm64 proot with the Alpine
-rootfs, then `sh`, `git`, `python3`, `node` and `opencode`/`freebuff`. If
+rootfs, then `sh`, `git`, `python3`, `node`. If
 proot fails there, switch to Option A.
 
 ## 5. Agent memory and CPU limits (provisional)

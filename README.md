@@ -218,7 +218,7 @@ phase are in the reports below.
 ## Roadmap
 
 1. **Tools runtime** — proot Alpine userland with `git`, `nano`, Python, and
-   agent CLIs (`opencode`, `freebuff`) in terminal panes.
+   agent CLIs in terminal panes.
 2. **Backup and sync** — a small git-like delta store for files and task
    state, plus git-based sync between devices.
 3. **AI-ready environment** — agent task state, resume after restart, and

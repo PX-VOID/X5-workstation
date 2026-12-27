@@ -191,5 +191,5 @@ Measured on the restored 2-pane layout: 1 terminal + 1 GUI file manager at
 
 Phase 6 from `plan.md`: the tools runtime — integrate the proot Alpine
 userland chosen in Phase 1 and check `git`, `nano`, Python, then the
-opencode and freebuff agent CLIs inside terminal panes, with size, RAM and
+agent CLIs inside terminal panes, with size, RAM and
 startup numbers.

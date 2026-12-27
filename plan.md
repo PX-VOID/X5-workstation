@@ -50,7 +50,7 @@ These stay open until Phase 1 research gives data. Do not pick early.
 
 1. **Tool runtime. DECIDED in Phase 1.** X5's own shell and core commands
    are native Rust for Android arm64 (bionic). Third-party Linux tools
-   (git, nano, Python, opencode, freebuff) run in a proot-style Alpine
+   (git, nano, Python) run in a proot-style Alpine
    Linux userland. Fallback if arm64 proot fails on a real device: bundle
    static ARM64 Linux binaries. Numbers: `docs/research-report.md`.
    Arm64 proot still needs one check on a real arm64 device before Phase 6.
@@ -268,7 +268,7 @@ Tasks:
   - `nano` — edit a file in a terminal pane.
   - Core file and text commands as needed.
   - Python — run scripts.
-- Test opencode and freebuff harness CLIs:
+- Test harness CLIs:
   - Start from the X5 shell.
   - Terminal input and screen output work.
   - Login and config inside X5.
@@ -279,13 +279,13 @@ Deliverables:
 
 - Tool runtime in the app.
 - Working git, nano, Python.
-- opencode and freebuff harness running in a pane.
+- harness running in a pane.
 
 Exit criteria:
 
 - `git clone` and `git commit` work in X5.
 - A Python script runs in X5.
-- opencode and freebuff start and respond in a terminal pane.
+- harness start and respond in a terminal pane.
 
 ### Phase 7 — Local backup and device sync
 
@@ -692,5 +692,5 @@ Status: complete on the real arm64 tablet (Lenovo TB330FU, Android 14,
   copy progress/cancel, SAF for non-storage providers, expandable tree,
   low-end Android 8+ device checks.
 - Next: Phase 6 tools runtime (proot Alpine userland, `git`, `nano`,
-  Python, opencode/freebuff CLIs).
+  Python, CLIs).
 

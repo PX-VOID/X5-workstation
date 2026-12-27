@@ -77,6 +77,5 @@ These come from the proot Alpine userland, not from the Rust core set:
 - `nano`
 - `python3`
 - `node` (for agent CLIs)
-- `opencode`, `freebuff`
 
 The core commands above do not depend on the Alpine userland.
