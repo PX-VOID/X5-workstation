@@ -245,3 +245,7 @@ the change touches native code or panes.
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE).
+
+## Code Origins
+
+X5 is primarily handwritten, with debugging done by hand. However, `opencode`, `freebuff`, `antigravity`, and an unreleased version of `luna` (my own harness) were used to write significant portions of the codebase.
