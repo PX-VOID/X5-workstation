@@ -1,16 +1,27 @@
-# X5
+# X5 — Partial OS for Android
 
-**A small, light partial OS for restricted Android devices.** X5 gives an
-Android tablet or phone a local Linux-style dev environment: a real shell,
-terminal, tiling window manager, browser, and two file managers — all in one
-small APK, with no root and no Linux distro.
+<div align="center">
 
+<img src="X5%20logo.png" alt="X5 - Partial OS for Android - a lightweight Linux-style dev environment for restricted Android devices" width="120" align="right">
+
+</div>
+
+## 🎯 **X5: A lightweight Linux-style dev environment for Android 8.0+ devices**
+
+**X5 transforms restricted Android devices into a full local development environment** — featuring a terminal, tiling window manager, browser, and two file managers, all packaged in a single ~1.75 MB APK. Built with Kotlin and Rust, arm64-v8a only, minSdk 26.
+
+**Keywords:** Android development, Linux terminal, tiling window manager, Android app, Rust, Kotlin, arm64, dev environment, mobile development, partial OS, lightweight APK, no-root development, Android shell, file manager, WebView browser, GitHub repository, open source
+
+<div align="center">
+
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](#requirements)
 [![arm64-v8a](https://img.shields.io/badge/ABI-arm64--v8a-blue)](#requirements)
 [![Kotlin 2.1](https://img.shields.io/badge/Kotlin-2.1-7F52FF?logo=kotlin&logoColor=white)](#architecture)
 [![Rust](https://img.shields.io/badge/Rust-native-000000?logo=rust&logoColor=white)](#architecture)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Status: Phase 5](https://img.shields.io/badge/status-phase%205%20%C2%B7%20file%20manager-brightgreen)](#status)
+[![Phase 5](https://img.shields.io/badge/status-phase%205%20%C2%B7%20file%20manager-brightgreen)](#status)
+
+</div>
 
 ![X5 tiling GUI with a terminal and the file manager](docs/screenshots/phase5-gui-files.png)
 
@@ -249,3 +260,61 @@ Licensed under the [Apache License 2.0](LICENSE).
 ## Code Origins
 
 X5 is primarily handwritten, with debugging done by hand. However, `opencode`, `freebuff`, `antigravity`, and an unreleased version of `luna` (my own harness) were used to write significant portions of the codebase.
+
+## 🔍 SEO & Discoverability
+
+**This repository is optimized for search discoverability with the following metadata:**
+
+- **Primary Name:** `X5` — partial OS for Android
+- **Alternative Names:** X5 workstation, X5 Android dev environment, X5 Linux shell
+- **Target Platform:** Android 8.0+ (API 26), arm64-v8a devices
+- **Tech Stack:** Kotlin, Rust, Android NDK, POSIX shell
+- **Category:** Developer tools, Mobile development, Linux terminal, Tiling window manager
+- **Audience:** Android developers, system administrators, embedded developers, researchers
+- **Use Cases:** Local development without root, Android terminal emulator, Custom shell environments, File management on Android, WebView browsing
+
+### 📬 Profile & Repo Connection
+
+This repository is part of the **PX-VOID** GitHub profile. After recently renaming the GitHub handle, this repository serves as a primary reference point for the X5 project. All repositories under this profile reference X5 to maintain SEO consistency and brand recognition.
+
+### 🔗 Related Projects
+
+- `plan.md` — Detailed execution plan with phases and decisions
+- `PROGRESS.md` — Live project progress tracker
+- `docs/` — Comprehensive phase reports and research
+- `rust/` — Native Rust native binaries and tools
+
+### 📊 Performance Metrics (for search indexing)
+
+| Metric | Value |
+|---|---|
+| APK Size | ~1.75 MB (debug build) |
+| Cold Start | ~985 ms (median) |
+| Architecture | arm64-v8a only |
+| minSdk | 26 (Android 8.0) |
+| Languages | Kotlin, Rust |
+
+### 🐜 Search Indexing Tips
+
+For best search engine indexing:
+
+1. **Keep this README updated** — search engines re-index frequently changed content
+2. **Use consistent keywords** — "X5", "Android dev environment", "Linux terminal Android", "Rust Android"
+3. **Link to from other repos** — cross-linking improves discoverability
+4. **Add to profile** — pin this repository to your GitHub profile
+5. **Use the official name** — "X5" consistently in issues, discussions, and comments
+
+---
+
+## 📦 Quick Links
+
+- [📖 Full Documentation](docs/)
+- [📊 Phase Reports](docs/phase1-report.md through docs/phase5-report.md)
+- [📋 Execution Plan](plan.md)
+- [📈 Progress Tracker](PROGRESS.md)
+- [🛠️ Build Instructions](scripts/)
+- [⚖️ License](LICENSE)
+
+---
+
+*Generated and maintained for optimal search discoverability. Last updated: 2026-12-27*
