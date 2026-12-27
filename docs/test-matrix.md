@@ -1,0 +1,178 @@
+# X5 device test matrix
+
+Phase 1 target: Android 8+ (API 26+), arm64 only. Small RAM and storage.
+
+## Device classes
+
+| Class | Android | RAM | CPU | Screen | Storage | Purpose |
+|---|---|---|---|---|---|---|
+| T1 | 8.0 / 8.1 Go (API 26-27) | 1-2 GB | 4 cores, low end | 720p | 16 GB eMMC | Lowest supported target; memory and storage pressure |
+| T2 | 9 (API 28) | 2 GB | 4-6 cores | 720p | 32 GB | Old WebView, old kernel |
+| T3 | 10 (API 29) | 2-3 GB | 4-6 cores | 1080p | 32-64 GB | Scoped storage and exec rules |
+| T4 | 11 (API 30) | 3 GB | 4-8 cores | 1080p | 64 GB | Baseline for Phase 1 emulator |
+| T5 | 12-15 (API 31-35) | 3-4 GB | 4-8 cores | 1080p | 64 GB+ | Newest Android restrictions |
+
+For each class, test at least one device from a different vendor when
+possible. Old Android 8 devices can have an old WebView; check the WebView
+version when Phase 4 starts.
+
+## Phase 1 checks on each device
+
+- APK installs and starts.
+- Cold start time (3 runs, force-stop before each).
+- Terminal prototype shows the `$ ` prompt.
+- Keyboard input shows output (`help`, `echo`, `pwd`, `ls`).
+- Backspace and Enter work.
+- Native Rust child process starts from the Kotlin app.
+- App PSS/RSS memory while idle at the prompt.
+- APK size and installed payload size.
+- Arm64 proot starts Alpine `sh` and runs `echo hello`.
+- Arm64 static busybox `sh -c "echo hello"` runs.
+- Note any crash from `Unknown arm64 sa_restorer` or SELinux.
+
+## Phase 2 checks on each device
+
+- App builds and starts; prompt shows after launch.
+- `ls | grep x > file` and `cat file` produce the expected matches.
+- POSIX sh script with `for`, `if`, `while`, arithmetic and `.` runs with
+  correct output.
+- `$X5_TUI_BIN` shows the TUI demo, moves/colors with keys, exits with `q`.
+- Tabs: new (`+` / `Ctrl+Shift+T`), switch (`Ctrl+Tab` / `Alt+N`), close
+  (`Ctrl+Shift+W` / long-press tab), last-tab close creates a new tab.
+- Copy/paste: long-press word selects and copies the whole word;
+  long-press+drag extends selection; `Ctrl+Shift+V` pastes; tap/double-tap
+  clears selection.
+- Resize/SIGWINCH: resize the window/task; TUI box and size line redraw.
+- Signals/jobs: Ctrl+C at prompt and during a foreground command; Ctrl+Z,
+  `jobs`, `fg`, `bg`, `wait`.
+- Soft keyboard: type text, Backspace, Enter via the on-screen keyboard.
+- Cold start (3 runs, force-stop before each), PSS/RSS at prompt, APK size,
+  process count (app + supervisor + shell).
+- Note any selection/IME/tab/resize bugs found and fixed.
+
+## Phase 3 checks on each device
+
+- Fresh launch (no saved state): one workspace, one terminal, status
+  `ws 1/1 panes 1 focus term`.
+- Open 3 panes keyboard-only: `Alt+Shift+Right` split, `Alt+Left` focus,
+  `Alt+Shift+Down` split; type in each pane to confirm prompts/input.
+- Focus (`Alt+Arrow` / `Alt+HJKL`), resize (`Ctrl+Alt+Arrow`), divider drag,
+  swap/move (`Ctrl+Alt+Shift+Arrow`, `Alt+X`), close pane (`Alt+W` /
+  `Ctrl+Shift+W`, last-pane behavior).
+- Workspaces: `Ctrl+Shift+T` new, `Alt+1..9`, `Ctrl+Tab` and
+  `Ctrl+Shift+Tab`, top-bar chip switching, long-press chip close, lazy shell
+  start for hidden workspaces; confirm process count changes.
+- Launcher: `Alt+P` / `Ctrl+Shift+P` / top-bar `:`, commands `term`,
+  `browser [URL]`, `split`, `focus`, `resize`, `move`, `close`, `ws`,
+  `save`; Escape closes.
+- Shell builtin: `x5 help`, `x5 split right`, `x5 open browser`, `x5 ws new`;
+  check response output and that operations happen.
+- Browser pane: home page, `Ctrl+L` address focus, URL navigation, saved URL.
+- Save/restore: force-stop and relaunch with multi-workspace/multi-pane
+  layout; check tree/ratios/active workspace/focus/browser URL restored.
+- Window resize (`am task resize`) reflows panes and PTY sizes; tap focus
+  moves the blue border; top-bar touch buttons work.
+- Cold start (3 runs), PSS/RSS with restored layout, APK size, process count.
+- Note any focus highlight, IME or WebView bug found and fixed.
+
+## Available hardware
+
+| Item | Class | Status |
+|---|---|---|
+| Lenovo TB330FU | T5 | Available via USB. Android 14 (API 34), arm64-v8a, 8 GB RAM, 1200x1920, density 240 (override 204), 103 GB data, WebView 159.0.8154.107. |
+| Android 11 (API 30) x86_64 emulator | T4 | Available. App runs with ARM translation. |
+| Low-end Android 8+ arm64 devices | T1-T3 | Not available yet. |
+
+## Lenovo TB330FU Phase 1 results (2026-12-27)
+
+- APK installs and starts. Cold start: 497, 466, 458 ms (median 466 ms).
+- Prompt, keyboard input, Backspace, Enter work. `help`, `echo`, `pwd`,
+  `uname` show correct output. Screenshot:
+  `docs/screenshots/terminal-prototype-tablet.png`.
+- Native child `libx5proto.so` runs as a child of `dev.x5.app`.
+- Memory at prompt: PSS 34,588-35,974 kB, RSS 136,864-137,980 kB.
+- APK 1,162,961 bytes; extracted native binary 295,120 bytes.
+- Arm64 static busybox `sh -c` works (`uname -m` = `aarch64`).
+- Arm64 proot + Alpine rootfs works with `PROOT_TMP_DIR` and guest PATH:
+  `sh`, `echo`, `ls`, `uname`, `apk --version` OK.
+- Note: the device was in a floating window (desktop mode) during the test.
+  Full-screen behavior and rotation are checked in Phase 2/3.
+
+Open question for the user: which low-end Android 8+ devices are available?
+Add each device to the table above with model, Android version, RAM and
+storage.
+
+## Lenovo TB330FU Phase 2 results (2026-12-27)
+
+Tested in freeform desktop mode (window bounds 573,15–1466,673 at 204 dpi,
+1920x1200 desktop display).
+
+- Prompt shows; `ls | grep x > result` + `cat result` prints `x1.txt`,
+  `x2.txt`; pushed `t.sh` with `for`/`if`/`while`/arithmetic runs and prints
+  `txt files: 2` and `loop 0..2`. Screenshot: `phase2-shell.png`.
+- `$X5_TUI_BIN`: raw mode + alternate screen work; box/mark/status drawn;
+  keys move/change color; `q` exits back to prompt. Size-aware version shows
+  `79x22`, redraws after `am task resize` to `42x22` (resize/SIGWINCH).
+  Screenshots: `phase2-tui.png`, `phase2-resize.png`.
+- Copy/paste: long-press selects/copies full `second_tab` (bug fix), paste
+  inserts it, selection clears on input; drag selection and double-tap clear
+  work. Screenshots: `phase2-copy.png`, `phase2-paste.png`.
+- Tabs: `Ctrl+Shift+T`, `Ctrl+Shift+W`, long-press close and last-tab
+  auto-new-tab all work; remaining tab keeps content.
+  Screenshot: `phase2-tabs.png`.
+- Signals/jobs: Ctrl+C at prompt and during `sleep 30`; `sleep 4 &`, `jobs`,
+  `fg`, Ctrl+Z, `bg`, `wait` work after the job-control fix.
+- Soft keyboard: taps typed `echo hi`, Backspace deleted, Enter ran it.
+  Screenshot: `phase2-soft-keyboard.png`.
+- Measurements: cold start 541, 539, 532 ms (median 539 ms); app PSS
+  38,101 kB / RSS 138,016 kB at prompt, total with supervisor (869/3,992 kB)
+  and shell (961/4,052 kB) = PSS ~39.9 MB / RSS ~146.1 MB, 3 processes.
+  Clean debug APK 1,450,262 bytes; native libs 411,544 + 379,736 + 278,344
+  bytes.
+- Not checked: changing `user_rotation` did not change the desktop-mode
+  display size (rotation in full-screen mode, low-end Android 8+ devices,
+  and IME composition/paste).
+
+## Lenovo TB330FU Phase 3 results (2026-12-27)
+
+Tested in freeform desktop mode (window bounds 573,15–1466,673 at 204 dpi).
+
+- Fresh launch: one workspace chip `1 sh`, status `ws 1/1 panes 1 focus
+  term 79x21`.
+- Keyboard-only 3 panes: `Alt+Shift+Right` split right (two `39x21`
+  terminals), `Alt+Left`, `Alt+Shift+Down` split bottom-left; typed marker
+  output in each pane and moved focus with `Alt+Arrow`/`Alt+HJKL`.
+- Resize: `Ctrl+Alt+Left` x4 grew right pane `39x21`→`55x21`; divider drag
+  from x=1018 to x=1220 resized 39→57 cols; `am task resize` to bounds
+  `573,15–1100,673` reflowed to `26x10` and restored after resize back.
+- Move/swap: `Alt+X` and `Ctrl+Alt+Shift+Up` swapped panes and moved focus
+  with content.
+- Close: `Alt+W` closed a pane (3→2 panes, 7→5 processes);
+  `Ctrl+Shift+W` closed a single-pane workspace (back to remaining
+  workspace, 5→3 processes); long-press workspace chip removed workspace 1
+  (7→3).
+- Workspaces: `x5 workspace new`, `Ctrl+Shift+T`, `Alt+1`/`Alt+2`,
+  `Ctrl+Tab`/`Ctrl+Shift+Tab` all switched correctly; hidden workspace
+  terminals started lazily.
+- Launcher: `Alt+P` opened bar; `browser` + Enter created browser pane;
+  `browser example.com` typed/displayed; tap on `:` opened it; Esc/Alt+P
+  closed; Back hides IME first.
+- Browser: home page rendered, `Ctrl+L` focused address bar, typed
+  `example.com` + Enter loaded `https://example.com`. Screenshot:
+  `phase3-browser.png`.
+- Shell `x5`: `x5 help` printed command help; `x5 workspace new` created and
+  switched to workspace 2; `x5` also works as a normal terminal command.
+- Restore: force-stop + relaunch restored workspace 1 with 2 terminals +
+  browser at `https://example.com` (vertical split ratio 0.5/0.5755, focus
+  leaf); workspace 2 chip preserved; hidden workspace shells lazy. Screenshot:
+  `phase3-restore.png`.
+- Fixes found on device: default Android focus highlight greyed the focused
+  terminal/browser; disabled `defaultFocusHighlightEnabled` so only the pane
+  border shows focus.
+- Measurements (restored 3-pane layout with WebView): cold start 1062, 1051,
+  1060 ms (median 1060 ms); app PSS 97,645 kB / RSS 225,232 kB; terminal
+  pairs PSS 781-869 kB / RSS 3,972-4,184 kB; total PSS ~99.8 MB, 5 processes;
+  clean debug APK 1,487,230 bytes; libs 420,600 + 379,736 + 278,344 bytes.
+- Screenshots: `phase3-panes.png`, `phase3-resize.png`,
+  `phase3-workspaces.png`, `phase3-launcher.png`, `phase3-browser.png`,
+  `phase3-restore.png`.

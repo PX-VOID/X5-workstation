@@ -1,0 +1,13 @@
+[package]
+name = "x5-shell"
+version = "0.1.0"
+edition = "2021"
+description = "X5 POSIX-style shell and PTY supervisor."
+
+[[bin]]
+name = "x5sh"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+x5-coreutils = { path = "../x5-coreutils" }

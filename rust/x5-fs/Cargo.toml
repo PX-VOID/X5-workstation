@@ -1,0 +1,7 @@
+[package]
+name = "x5-fs"
+version = "0.1.0"
+edition = "2021"
+
+# Zero external dependencies: pure std for minimal binary size and shared use
+# by both the Rust TUI file manager (x5fm) and the Kotlin GUI panel (FileOps).

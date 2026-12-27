@@ -1,0 +1,26 @@
+# Build output
+.gradle/
+build/
+app/build/
+rust/target/
+local.properties
+
+# Toolchain and downloads (large, machine-local)
+.toolchain/
+
+# IDE
+.idea/
+*.iml
+.kotlin/
+captures/
+
+# Generated native libraries (rebuilt by scripts/build-rust.sh)
+app/src/main/jniLibs/**/*.so
+
+# Release/install artifacts
+*.apk
+*.aab
+
+# OS
+.DS_Store
+Thumbs.db

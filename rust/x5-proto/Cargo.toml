@@ -1,0 +1,9 @@
+[package]
+name = "x5-proto"
+version = "0.1.0"
+edition = "2021"
+description = "Phase 1 native shell prototype: runs on Android arm64 (bionic) and prints a prompt."
+
+[[bin]]
+name = "x5-proto"
+path = "src/main.rs"

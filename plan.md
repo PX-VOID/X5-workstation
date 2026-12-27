@@ -1,0 +1,696 @@
+# X5 Execution Plan
+
+## 1. Product summary
+
+X5 is an Android app that works as a partial OS. It is small and light on
+resources, built for restricted devices like Android phones. It gives a full
+local Linux-style dev environment: terminal, file manager, browser, and
+tiling GUI. It runs AI harnesses and agent tasks, connects to cloud
+workspaces later, and keeps a full local backup so tasks can continue.
+
+Main rules:
+
+- Lightweight first. Use the device resources first.
+- Optimized for a keyboard with touchpad. Touch controls second.
+- Launching a GUI window from a command saves energy and resources.
+- Tiling GUI like i3. Most time is spent in a terminal or file manager.
+- Android application first.
+- Arm64 only.
+
+## 2. Locked decisions
+
+| Area | Decision |
+|---|---|
+| Linux base | Own shell. No Linux distro. |
+| Terminal | Build our own native terminal view. |
+| Browser | Android WebView. |
+| GUI shell | In-app tiling over terminal and browser panes. |
+| Device control | Standard Android permissions only. No root, no ADB, no Shizuku. |
+| Min Android | Android 8 (API 26). |
+| First full version | All core parts: terminal, browser, tiling, local sync. |
+| Tech stack | Kotlin for app, Rust for native shell and tools. |
+| CPU target | ARM64 only (`arm64-v8a`). |
+| Shell | POSIX sh-compatible: pipes, redirection, variables, and scripts. |
+| Tools in first version | Core file and text commands, git, Python, minimal set. |
+| AI harness | Terminal runs agent CLIs and scripts. X5 gives a good environment. |
+| File manager | Built-in GUI panel and a terminal tool (TUI). |
+| Local backup | Git-like lightweight store with all file changes and current task state, to use less storage. |
+| Device sync | Git-based. |
+| Cloud workspaces | Custom, in the app terminal. Leave as an open item. |
+| Own code edit | Small unchangeable APK base. Everything above it (GUI, terminal, functions) is customizable in code. If that design fails, fall back to source + build on device. |
+| Custom scope | Everything: shell, tools, terminal, tiling UI, browser, file manager, theme. |
+| Snapshot timing | Before each code change, plus manual. |
+| Snapshot scope | App code, config, and user files. |
+| Broken state | Boot check, then restart X5 to the last snapshot. |
+| Feature order | Full customization and snapshots come after the full build (after Phase 9). |
+
+## 3. Open decisions
+
+These stay open until Phase 1 research gives data. Do not pick early.
+
+1. **Tool runtime. DECIDED in Phase 1.** X5's own shell and core commands
+   are native Rust for Android arm64 (bionic). Third-party Linux tools
+   (git, nano, Python, opencode, freebuff) run in a proot-style Alpine
+   Linux userland. Fallback if arm64 proot fails on a real device: bundle
+   static ARM64 Linux binaries. Numbers: `docs/research-report.md`.
+   Arm64 proot still needs one check on a real arm64 device before Phase 6.
+2. **Cloud workspace integration.** The user will build it custom in the app
+   terminal later. Protocol and services are not chosen.
+3. **Exact resource limits. PROVISIONAL in Phase 1.** Per-agent RSS soft /
+   hard caps: 200/256 MB on 2 GB devices, 320/384 MB on 3 GB, 400/512 MB on
+   4 GB+. Max agents: 2 on 2 GB, 4 on 4 GB+. CPU: nice +10, target 1 core
+   per agent. Details: `docs/research-report.md` Section 5. Tune in Phase 8
+   after measuring real agent CLIs.
+4. **Customization design.** Test if a small unchangeable APK base can hold a
+   fully editable layer above it. If not, use source + build on device.
+   Prove this in Phase 10.
+
+## 4. Architecture (known parts)
+
+- **Android app (Kotlin).**
+  - Main activity with one app window.
+  - Tiling layout manager: terminal panes, browser panes, file manager panel.
+  - Input layer: keyboard + touchpad first, touch second.
+  - Standard Android permissions only.
+- **Terminal view (custom native view).**
+  - Draws character grid and cursor.
+  - Sends key input to the shell process.
+  - No external terminal emulator library.
+- **Shell (Rust).**
+  - POSIX sh-compatible interpreter.
+  - Runs built-in commands and external tool binaries.
+  - Runs as a native process on Android.
+- **Core tools.**
+  - File and text commands, minimal set first.
+  - git, Python, nano, agent CLIs through the Phase 1 runtime choice.
+- **Browser.**
+  - Android WebView inside a tile pane.
+- **File manager.**
+  - GUI panel inside the app window.
+  - Terminal tool (TUI) run inside a terminal pane.
+- **Local backup.**
+  - Git-like lightweight store.
+  - Records all file changes and what work was going on.
+  - Small storage use.
+- **Sync.**
+  - Git-based sync of shared directories between connected devices.
+- **Immutable base and editable layer.**
+  - Small APK base stays fixed: boot, process start, snapshot, health check.
+  - Everything above it loads as editable code: GUI, terminal, shell, tools,
+    browser, file manager, theme.
+  - The user can edit that layer in X5 while using X5.
+- **Snapshot store.**
+  - Snapshot of app code, config, and user files.
+  - Made before each code change and on manual command.
+  - Boot health check. On failure, restart X5 at the last snapshot.
+
+## 5. Phases
+
+### Phase 1 — Foundations and research
+
+Goal: Prove the hard parts on a real device before building the full app.
+
+Tasks:
+
+- Create the repository with Android (Kotlin) and Rust project structure.
+- Set up the build for `arm64-v8a` only, min API 26.
+- Build a test matrix of restricted Android 8+ devices.
+- Measure baseline: install size, RAM use, startup time.
+- Research task: test the three tool runtime options from Section 3.
+  - Try bundled ARM64 binary.
+  - Try small proot-style runtime.
+  - Try native Android port.
+  - Record size, RAM, and startup time for each.
+- Prototype: one native Android process launched from Kotlin.
+- Prototype: own terminal view drawing a small character grid.
+- List the first set of commands for the minimal set.
+- Decide the tool runtime from the research data.
+- Define memory and CPU limits for agents.
+
+Deliverables:
+
+- Repo skeleton that builds for ARM64.
+- Research report with numbers for each runtime option.
+- Chosen runtime decision, written in this file.
+- Running terminal prototype that shows a prompt.
+
+Exit criteria:
+
+- App builds and starts on a test device.
+- Terminal prototype takes input and shows output.
+- Runtime decision is recorded with measured numbers.
+
+### Phase 2 — Shell and terminal core
+
+Goal: A working shell in a working terminal.
+
+Tasks:
+
+- Build the Rust shell:
+  - Lexer and parser for POSIX sh syntax.
+  - Variables, pipes, redirection.
+  - Script files and loops/conditionals.
+  - Built-ins: `cd`, `export`, `exit`, `pwd`, etc.
+  - Process start, job control, signals.
+- Build the terminal view:
+  - Character grid, cursor, scrollback.
+  - ANSI escape codes needed by common CLIs.
+  - Keyboard input, including control keys.
+  - Copy and paste.
+- Implement the minimal core commands in Rust:
+  - `ls`, `cat`, `cp`, `mv`, `rm`, `mkdir`, `touch`, `echo`, `grep`,
+    `find`, `head`, `tail`, `wc`, `chmod`.
+- Connect terminal view to the shell process.
+- Set tabs and panes for multiple terminals.
+
+Deliverables:
+
+- Shell that runs scripts and pipes.
+- Terminal that runs the shell and shows output.
+- Core command set installed.
+
+Exit criteria:
+
+- `ls | grep x > file` works.
+- A POSIX sh script runs correct output.
+- A TUI program shows on screen and reads keys.
+
+### Phase 3 — Tiling GUI and input
+
+Goal: i3-like layout inside one app window.
+
+Tasks:
+
+- Build the layout manager:
+  - Split panes left/right and top/bottom.
+  - Resize, move, close, focus panes.
+  - Workspaces or tab groups.
+- Build the command launcher: start a terminal or browser pane from a
+  command.
+- Build the input layer:
+  - Keyboard + touchpad as the main path.
+  - Shortcuts for focus, split, resize, workspace switch.
+  - Touch controls second: tap focus, drag split handles.
+- Build the top bar / status area (light).
+- Save and restore layout across app restarts.
+
+Deliverables:
+
+- Tiling pane manager.
+- Keyboard and touchpad control set.
+- Saved layout restore.
+
+Exit criteria:
+
+- A user can open 3 panes, split, resize, close, and restore them.
+- All core actions work from a keyboard without touch.
+
+### Phase 4 — Browser
+
+Goal: A WebView browser pane that fits the tiling GUI.
+
+Tasks:
+
+- Put Android WebView inside a browser pane.
+- Address bar, back/forward, stop, reload.
+- Tab handling inside a browser pane.
+- Cookies, downloads, file access inside X5 storage.
+- Share window controls with the layout manager.
+- Limits for low memory devices.
+
+Deliverables:
+
+- Browser pane with address bar and tabs.
+- Download and file access setup.
+
+Exit criteria:
+
+- Open two sites in split panes.
+- Download a file and see it in the file manager.
+- Browser pane works with keyboard navigation.
+
+### Phase 5 — File manager
+
+Goal: Both forms of file manager working.
+
+Tasks:
+
+- GUI panel:
+  - Directory tree and list.
+  - Open file in terminal or browser.
+  - Copy, move, delete, rename, new folder.
+  - Keyboard-first navigation.
+- Terminal tool (TUI):
+  - Text-based two-pane file manager in Rust.
+  - Runs inside a terminal pane.
+- Shared file operations layer used by both.
+
+Deliverables:
+
+- GUI file panel.
+- TUI file manager.
+- Shared file operation code.
+
+Exit criteria:
+
+- Move and copy files from both managers.
+- Open a file from the manager in a terminal or browser pane.
+
+### Phase 6 — Tools runtime
+
+Goal: git, nano, Python, and agent CLIs run inside the terminal.
+
+Tasks:
+
+- Integrate the runtime chosen in Phase 1.
+- Install and check:
+  - `git` — clone, commit, pull, push, branches.
+  - `nano` — edit a file in a terminal pane.
+  - Core file and text commands as needed.
+  - Python — run scripts.
+- Test opencode and freebuff harness CLIs:
+  - Start from the X5 shell.
+  - Terminal input and screen output work.
+  - Login and config inside X5.
+- Check resource use for each tool. Trim or replace heavy parts.
+- Write install and package rules for the runtime.
+
+Deliverables:
+
+- Tool runtime in the app.
+- Working git, nano, Python.
+- opencode and freebuff harness running in a pane.
+
+Exit criteria:
+
+- `git clone` and `git commit` work in X5.
+- A Python script runs in X5.
+- opencode and freebuff start and respond in a terminal pane.
+
+### Phase 7 — Local backup and device sync
+
+Goal: Safe local state and shared directories between devices.
+
+Tasks:
+
+- Build the git-like backup store:
+  - Track all file changes with small snapshots/deltas.
+  - Record current task state and what work was going on.
+  - Restore to any saved point.
+  - Small storage use; test with large change history.
+- Build git-based sync:
+  - Share directories between connected devices.
+  - Pull, push, and merge changes.
+  - Handle conflicts and offline changes.
+  - Sync over local network and through a git remote.
+- Add backup and sync commands to the shell.
+- Add status UI in the top bar.
+
+Deliverables:
+
+- Local versioned backup with task state.
+- Git-based sync across two devices.
+- Shell commands and status display.
+
+Exit criteria:
+
+- Restore a file and task state from a backup point.
+- Two devices share one directory and see merged changes.
+- Backup of many changes uses less space than full copies.
+
+### Phase 8 — AI harness and agent optimizations
+
+Goal: Make agent CLI work fast, light, and resumable.
+
+Tasks:
+
+- Shell environment for agents: path, env vars, config dirs.
+- Task state capture for backup and resume.
+- Resource limits from Phase 1: memory and CPU caps per pane/agent.
+- Background task run and resume after app restart.
+- Log and status view for running agent tasks.
+- Check that terminal screen output is correct for agent TUIs.
+- Test full flow: start agent, work, close app, reopen, task continues.
+
+Deliverables:
+
+- Agent-ready shell setup.
+- Resume and task state support.
+- Resource limit controls.
+
+Exit criteria:
+
+- Agent task survives app restart and resumes.
+- Memory stays inside the set limit.
+
+### Phase 9 — Performance and testing
+
+Goal: Hardening and measuring the full build before the grand feature.
+
+Tasks:
+
+- Measure and trim: app size, RAM, startup time, battery.
+- Test on the full device matrix from Phase 1.
+- Fix terminal escape code gaps.
+- Fix input bugs across keyboard, touchpad, and touch.
+- Write user help: shortcuts, commands, sync setup.
+
+Deliverables:
+
+- Test report with size and speed numbers.
+- User help documents.
+
+Exit criteria:
+
+- Build passes the whole device matrix.
+- Size and RAM targets set in Phase 1 are met.
+
+### Phase 10 — Full customization
+
+Goal: The user can edit X5's own code and improve X5 while using X5.
+
+Tasks:
+
+- Test the design: small unchangeable APK base, all other parts as an
+  editable layer.
+  - The base holds only: boot, process start, snapshot, health check.
+  - All other parts load from the editable layer: shell, tools, terminal,
+    tiling UI, browser, file manager, theme.
+- If the design fails, switch to: X5 source on device, build on device,
+  install the new build.
+- Build the edit-and-reload path:
+  - Edit code in a terminal pane or with an editor tool.
+  - Reload the changed part without closing the app where possible.
+  - If a full rebuild is needed, build and restart from inside X5.
+- Make each part editable in turn: theme, tiling layout, terminal view,
+  file manager, browser pane, shell, tools.
+- Lock the base against edits from the editable layer.
+- Record the edit-reload flow in user help.
+
+Deliverables:
+
+- Immutable base with editable layer, or the build-on-device fallback.
+- Edit and reload flow for every part.
+- Help page on customizing X5.
+
+Exit criteria:
+
+- A change to a theme, a shell command, and a pane layout is made inside X5
+  and shows after reload.
+- X5 keeps running while a part is edited.
+- The base cannot be changed from the editable layer.
+
+### Phase 11 — Snapshots and self-heal
+
+Goal: If a change breaks X5, it restarts at the last snapshot.
+
+Tasks:
+
+- Build the snapshot store:
+  - Cover app code, config, and user files.
+  - Take a snapshot before each code change.
+  - Take a manual snapshot on command or button.
+  - Keep storage small (reuse the delta store from Phase 7 where it fits).
+- Build the boot health check:
+  - Check that the base, editable layer, config, and required files load.
+  - Mark a snapshot as good only after a clean boot.
+- Build auto restore:
+  - On a failed boot or a failed reload, restart X5.
+  - Boot to the last good snapshot.
+  - Show what changed and what was restored.
+- Add snapshot commands and status to the shell and top bar.
+- Test broken cases on purpose: bad theme, bad command, broken reload,
+  broken config file.
+
+Deliverables:
+
+- Snapshot store for code, config, and files.
+- Boot health check with auto restart and restore.
+- Snapshot commands and status display.
+
+Exit criteria:
+
+- Break the editable layer inside X5 on purpose. X5 restarts and boots at
+  the last good snapshot.
+- Manual snapshot and manual restore both work.
+- Snapshot storage stays small over many changes.
+
+### Phase 12 — Final integration and release
+
+Goal: Release build with all features.
+
+Tasks:
+
+- Run the full device matrix with customization and snapshots on.
+- Recheck app size, RAM, startup time, and battery.
+- Write user help: shortcuts, commands, sync setup, customizing, snapshots.
+- Prepare the release build for `arm64-v8a`, min API 26.
+
+Deliverables:
+
+- Release build.
+- Final test report.
+- Complete user help.
+
+Exit criteria:
+
+- All phases pass on the release build.
+- Size and RAM targets set in Phase 1 are met.
+
+## 6. Milestones
+
+| Milestone | Phase | Result |
+|---|---|---|
+| M0 | 1 | Runtime chosen; terminal prototype runs (done on emulator; see Section 9) |
+| M1 | 2 | Shell and terminal work (done on real arm64 tablet; see Section 9) |
+| M2 | 3 | Tiling GUI and input work (done on real arm64 tablet; see Section 9) |
+| M3 | 4–5 | Browser and file managers work (Phases 4 and 5 done on real arm64 tablet; see Section 9) |
+| M4 | 6 | git, nano, Python, agent CLIs run |
+| M5 | 7 | Backup and sync work |
+| M6 | 8–9 | Agent resume, tuning, test report |
+| M7 | 10–11 | Own-code editing and snapshot self-heal work |
+| M8 | 12 | Final release build with all features |
+
+## 7. Risks
+
+- **Tool runtime size.** Python and Node-based agent CLIs are large. Phase 1
+  research decides what fits restricted devices.
+- **Arm64 only tools.** Some tools need rebuilds for Android.
+- **WebView versions.** Old Android 8 devices may have old WebView. Test
+  early.
+- **No root.** Some device control stays out of reach by design.
+- **Backup store complexity.** Git-like delta storage needs careful design
+  for small space use.
+- **Open decision on cloud.** Cloud workspace work waits until the user
+  defines it.
+- **Immutable base design.** A fully editable layer over a fixed APK base is
+  not proven yet. Phase 10 tests it; the fallback is build on device.
+- **Snapshot storage growth.** Snapshots of code, config, and files can grow.
+  Reuse the delta store so space stays small.
+- **Self-heal loops.** If a snapshot itself is bad, auto restore can loop.
+  Keep more than one good snapshot and stop after one restore per boot.
+
+## 8. Open questions for the user
+
+1. Which cloud workspace services and protocol, when this work starts?
+2. Which test devices are available?
+3. What RAM and size targets count as "lightweight" for the first release?
+4. How many past snapshots should X5 keep at one time?
+
+## 9. Phase 1 results (2026-12-27)
+
+Status: complete on the Android 11 x86_64 emulator and on a real arm64 device
+(Lenovo TB330FU, Android 14, 8 GB RAM). Details: `docs/phase1-report.md` and
+`docs/research-report.md`. Low-end Android 8+ device checks stay open.
+
+- Repo skeleton builds: Kotlin app + Rust workspace, `arm64-v8a` only,
+  min API 26, target API 35. Debug APK 1,162,961 bytes; native prototype
+  `libx5proto.so` 295,120 bytes.
+- Terminal prototype runs: custom `TerminalView` shows the prompt, takes
+  keyboard input and shows output. The native Rust process is a child of the
+  Kotlin app. Screenshots: `docs/screenshots/terminal-prototype.png` and
+  `terminal-prototype-tablet.png`.
+- Baseline on real tablet (Lenovo TB330FU, Android 14): cold start 458-497 ms
+  (median 466 ms), app PSS 34,588-35,974 kB, RSS 136,864-137,980 kB.
+  Emulator baseline: cold start median 906 ms, PSS 42,796 kB.
+- Runtime research on real arm64 tablet:
+  - Static busybox: 1.12 MB, 1,604 us startup, 676 kB idle RSS; `sh` works.
+  - proot + Alpine: 0.81 MB proot + 8.82 MB extracted rootfs (3.95 MB
+    compressed), 9,893 us startup, 2,120 kB idle RSS; Alpine `sh`, `echo`,
+    `ls`, `uname`, `apk --version` work. Needs `PROOT_TMP_DIR` and guest PATH.
+  - Native bionic Rust binary: 0.30 MB, 9,790 us startup, 3,888 kB idle RSS.
+  - Emulator comparison (x86_64 native builds): 652 us / 3,993 us / 3,188 us
+    startup; 600 kB / 2,004 kB / 2,948 kB idle RSS. Arm64 proot and
+    `busybox sh` abort under emulator ARM translation, but work on the real
+    arm64 tablet.
+- Runtime decision: native Rust (C) for X5's own shell and commands; proot
+  Alpine userland (B) for third-party Linux tools; static bundle (A) as
+  fallback. Confirmed on the real arm64 tablet.
+- Agent limits set provisionally (Section 3, item 3).
+- Device matrix: `docs/test-matrix.md`. First command set:
+  `docs/commands-minimal.md`.
+- Open: real arm64 device checks, real arm64 baseline measurements, user's
+  test device list.
+
+### Phase 2 results (2026-12-27)
+
+Status: complete on the real arm64 tablet (Lenovo TB330FU, Android 14,
+8 GB RAM). Details and evidence: `docs/phase2-report.md`.
+
+- Rust shell (`x5sh` / `libx5sh.so`) implements lexer, parser, expansion,
+  pipelines, redirections, scripts (`for`, `while`, `if`, `{}`, `()`),
+  command substitution, arithmetic, globbing, built-ins, background jobs and
+  job control (`jobs/fg/bg/wait`, Ctrl+C/Ctrl+Z), plus PTY supervisor with
+  resize `TIOCSWINSZ` + `SIGWINCH`.
+- Rust core commands (`x5core` / `libx5core.so`): `ls cat cp mv rm mkdir
+  touch echo grep find head tail wc chmod true false sleep env`.
+- Custom terminal view: UTF-8, ANSI/CSI/OSC parser, scrollback, alternate
+  screen, 16/256/truecolor SGR, keyboard + soft IME input, copy/paste,
+  selection, scroll, resize.
+- App: tabs (`sh N`, `+`, long-press close; `Ctrl+Shift+T/W`, `Ctrl+Tab`,
+  `Alt+1..9`), one shell process per tab (3 processes at idle prompt).
+- Phase 2 test tool `x5-tui-test` (`libx5tuitest.so`): raw mode, alternate
+  screen, keys, color, size-aware box with `SIGWINCH` redraw.
+- Bugs fixed on device: word-selection copy truncated by touch jitter;
+  background job exit 148 after `fg`→Ctrl+Z→`bg` (non-interactive
+  `WUNTRACED`); clean build required to avoid stale APK bytes.
+- Exit criteria: `ls | grep x > result` + `cat result` OK; POSIX script
+  (`for`/`if`/`while`/arithmetic) output correct; TUI demo shows and reads
+  keys. Verified copy/paste, drag selection, double-tap clear, tabs/close,
+  resize/SIGWINCH, Ctrl+C/Ctrl+Z/jobs/fg/bg/wait, soft keyboard typing/
+  Backspace/Enter. Screenshots in `docs/screenshots/phase2-*.png`.
+- Measurements (final clean build): APK 1,450,262 bytes; cold start 541,
+  539, 532 ms (median 539 ms); at prompt app PSS 38,101 kB / RSS 138,016 kB,
+  total with supervisor + shell PSS ~39.9 MB / RSS ~146.1 MB, 3 processes.
+  Phase 1: APK 1,162,961 bytes, median 466 ms, PSS 34.6-36.0 MB.
+- Open: low-end Android 8+ devices, full-screen rotation, IME compose/paste;
+  remove `libx5tuitest.so` at release; `x5-proto` can be dropped from the
+  workspace.
+- Next: Phase 3 tiling GUI and input (layout manager with panes, splits,
+  focus/resize/close, workspaces/tab groups, launcher, keyboard/touchpad
+  shortcuts, top bar, layout save/restore).
+
+### Phase 3 results (2026-12-27)
+
+Status: complete on the real arm64 tablet (Lenovo TB330FU, Android 14,
+8 GB RAM). Details and evidence: `docs/phase3-report.md`.
+
+- Tiling manager: binary split tree per workspace (`Layout.kt`), custom
+  `PaneContainer` draws pane rectangles/dividers directly; split
+  left/right/up/down, directional focus, 5%-step keyboard resize, divider
+  drag, swap/move (`Ctrl+Alt+Shift+dir`, `Alt+X`), close pane/workspace;
+  Android default focus highlight disabled so only the blue pane border shows
+  focus.
+- Workspaces replace Phase 2 tabs: top-bar chips (`N sh|web|mix [Np]`),
+  `Ctrl+Shift+T`, `Alt+1..9`, `Ctrl+Tab`/`Ctrl+Shift+Tab`, chip long-press
+  closes; hidden workspaces keep layout and start shells lazily.
+- Panes: terminal (`TerminalView` + `ShellProcess`) and minimal browser
+  (`WebView` + URL bar, `Ctrl+L`, home page); Phase 4 expands the browser.
+- Launcher: in-app overlay (`Alt+P`, `Ctrl+Shift+P`, top-bar `:`) and Rust
+  shell builtin `x5` over loopback `ControlServer` with per-shell token env
+  (`X5_CTL_PORT`/`X5_CTL_TOKEN`); `x5 help` and `x5 workspace new` device
+  tested. `INTERNET` permission added.
+- Persistence: `layout_v1` JSON in SharedPreferences `x5_state` restores
+  workspaces, split tree/ratios, pane kinds, browser URL, active workspace
+  and focused leaf across force-stop/relaunch.
+- Exit criteria: 3 panes split/resized/closed/restored and all core actions
+  driven keyboard-only on TB330FU; touch tap focus, divider drag and task
+  resize reflow also verified. Screenshots: `docs/screenshots/phase3-*.png`.
+- Measurements (final clean build, restored 3-pane layout with WebView):
+  APK 1,487,230 bytes; cold start 1062/1051/1060 ms (median 1060 ms, restored
+  3 panes + WebView); app PSS 97,645 kB / RSS 225,232 kB, 5 processes
+  (2 terminal pairs), total PSS ~99.8 MB (WebView dominant); single terminal
+  workspace still 3 processes.
+- Open: full-screen/rotation, low-end Android 8+ devices, physical touchpad;
+  browser pane is minimal until Phase 4; no dedicated close-workspace
+  shortcut (long-press chip or `Ctrl+Shift+W` panes); `libx5tuitest.so`
+  still shipped in debug APK; `x5-proto` still in workspace.
+- Next: Phase 4 browser (full navigation, address bar, tabs inside browser,
+  cookies/downloads/storage, memory limits).
+
+### Phase 4 results (2026-12-27)
+
+Status: complete on the real arm64 tablet (Lenovo TB330FU, Android 14,
+8 GB RAM). Details and evidence: `docs/phase4-report.md`.
+
+- `BrowserPane.kt`: Back/Forward/Reload-Stop toolbar, URL/search bar, 2dp
+  loading progress bar, horizontal tab strip (lazy WebViews, `MAX_TABS = 6`,
+  hidden tabs paused), dark home page, transient status bar.
+- Storage & security: HTTP/HTTPS (up to 5 manual redirects with
+  `CookieManager` cookies) and `data:` downloads into `files/Downloads/`
+  with atomic `.part` rename, `Content-Disposition` filename parsing, and
+  `MimeTypeMap` fallback extension. `~/path`, `/path`, and `file://` are
+  strictly confined to `activity.filesDir` in both `resolveUrl` and
+  `shouldOverrideUrlLoading`. File chooser wired via `MainActivity`.
+- Cookies & memory: `CookieManager` flushed on pane hide, `onPause`,
+  `destroy`, and `TRIM_MEMORY_UI_HIDDEN`; persisted across force-stop.
+  `onTrimMemory` clears hidden-tab caches at `RUNNING_LOW` (10) and
+  destroys hidden-tab WebViews (preserving URLs for lazy reload) at
+  `RUNNING_CRITICAL` (15) / `>= MODERATE` (60).
+- Controls & persistence: `Ctrl+L/T/W/R/[/]/PageUp/PageDown`, `F5`, `Esc`
+  (blur URL bar or stop loading); launcher/`x5` commands `tab`, `back`,
+  `forward`, `reload`, `stop`, `home`, `close-tab`. Immediate `onStateChanged`
+  persistence of browser tabs/URLs/active tab into `layout_v1`.
+- Bugs fixed on device: arbitrary `file://` access; URL bar overwritten by
+  attachment downloads; Back/Forward skipping immediate persistence;
+  `download.bin` fallback for `data:` downloads; unwanted IME popup on
+  browser split with URL.
+- Exit criteria: two sites (`example.com` + `iana.org/domains/reserved`) in
+  split panes; `data:` (`download.txt`) and HTTP (`x5-http-dl.txt` with
+  cookie forwarding) downloads verified in X5 terminal (`Downloads/`);
+  keyboard-only browsing verified. Screenshots: `docs/screenshots/phase4-*.png`.
+- Measurements (final clean build, restored 3-pane layout with 1 terminal +
+  2 live WebViews): APK **1,512,078 bytes**; cold start 1531/1519/1587 ms
+  (median **1531 ms**); app PSS **104,211 kB** / RSS **236,584 kB**,
+  terminal pair PSS 1,796 kB / RSS 8,184 kB, **3 processes** total,
+  total PSS ~**106.0 MB** / RSS ~**244.8 MB**.
+- Open: GUI/TUI file manager (Phase 5), end-to-end system file picker
+  test, download cancel UI, low-end Android 8+ WebView tuning, physical
+  touchpad.
+- Next: Phase 5 file manager (shared file operations layer, GUI panel, and
+  Rust two-pane TUI file manager).
+
+### Phase 5 results (2026-12-27)
+
+Status: complete on the real arm64 tablet (Lenovo TB330FU, Android 14,
+8 GB RAM). Details and evidence: `docs/phase5-report.md`.
+
+- Shared layer: new `rust/x5-fs` crate (pure `std`): `list_dir`, `make_dir`,
+  recursive `copy_entry`/`move_entry` with unique-name suffixes and
+  copy-into-self guard, `rename_entry`, recursive `remove_entry`, plus
+  size/mtime/TSV helpers. The GUI and TUI use the same code.
+- TUI: `rust/x5-fm` (`libx5fm.so`, 381,800 B) two-pane manager with Tab
+  pane switch, `j/k`/arrows, `h/l`/Enter, hidden toggle, `c` copy, `m`
+  move, `n` mkdir, `r` rename, `d` delete, `b` open in browser, `q` quit;
+  wired as `x5fm`/`fm` in `x5sh`. Same binary serves the GUI through
+  `--op <list|mkdir|copy|move|rename|delete>`.
+- GUI: `FileManagerPane.kt` (toolbar, path bar, bookmark/child tree, file
+  list, inline mkdir/rename/delete prompts, touch action row) plus
+  `FileOps.kt` bridge and `StorageAccess.kt`. Top-bar `F+`, launcher and
+  `x5` commands `files`/`fm [path]`, open selected file in browser or a
+  terminal at the selected directory; current path persists in
+  `layout_v1`.
+- Direct device storage: `MANAGE_EXTERNAL_STORAGE` (standard All Files
+  Access Settings intent) on Android 11+, legacy storage permissions on
+  8–10, `MediaStore.Downloads` fallback on API 29+, `filesDir` fallback;
+  browser downloads save to the real device `Download/` when granted and
+  `file://` access allows granted shared storage. No root, ADB or
+  Shizuku.
+- Bugs fixed on device: stale top status after fm navigation; operation
+  message replaced by the listing refresh; `focus fm:0` label for
+  `/storage/emulated/0`.
+- Exit criteria: GUI and TUI both move and copy real files under
+  `/storage/emulated/0` (verified with `adb shell`), both open files in a
+  browser pane and terminals at the selected directory, and layout/path
+  restore after force-stop. Screenshots: `docs/screenshots/phase5-*.png`.
+- Measurements (final clean build, restored 2-pane terminal + GUI file
+  manager layout): APK **1,751,008 bytes**; cold start 967/985/997 ms
+  (median **985 ms**); app PSS **43,611 kB** / RSS **150,200 kB**,
+  terminal pair PSS **1,852 kB** / RSS **8,012 kB**, **3 processes**,
+  total PSS ~**45.5 MB** / RSS ~**158.2 MB**.
+- Open: PDF rendering from `file://` (WebView limitation), multi-select,
+  copy progress/cancel, SAF for non-storage providers, expandable tree,
+  low-end Android 8+ device checks.
+- Next: Phase 6 tools runtime (proot Alpine userland, `git`, `nano`,
+  Python, opencode/freebuff CLIs).
+

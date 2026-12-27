@@ -1,0 +1,16 @@
+[package]
+name = "x5-coreutils"
+version = "0.1.0"
+edition = "2021"
+description = "X5 minimal core commands (multi-call applet binary)."
+
+[[bin]]
+name = "x5core"
+path = "src/main.rs"
+
+[lib]
+name = "x5_coreutils"
+path = "src/lib.rs"
+
+[dependencies]
+libc = "0.2"

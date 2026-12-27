@@ -1,0 +1,12 @@
+[package]
+name = "x5-tui-test"
+version = "0.1.0"
+edition = "2021"
+description = "Tiny TUI test program for X5 terminal (raw mode, ANSI cursor, keys)."
+
+[[bin]]
+name = "x5-tui-test"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"

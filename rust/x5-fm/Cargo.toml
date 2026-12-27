@@ -1,0 +1,12 @@
+[package]
+name = "x5-fm"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "x5fm"
+path = "src/main.rs"
+
+[dependencies]
+x5-fs = { path = "../x5-fs" }
+libc = "0.2"

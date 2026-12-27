@@ -1,0 +1,104 @@
+# X5 Progress Tracker
+
+Updated: 2026-12-27
+
+## Overall Project Status
+
+| Phase | Name | Status | Evidence / Report |
+|---|---|---|---|
+| 1 | Foundations and research | Done (real arm64 tablet + emulator; low-end Android 8+ open) | `docs/phase1-report.md`, `docs/research-report.md` |
+| 2 | Shell and terminal core | Done (real arm64 tablet) | `docs/phase2-report.md` |
+| 3 | Tiling GUI and input | Done (real arm64 tablet) | `docs/phase3-report.md` |
+| 4 | Browser | **Done** (real arm64 tablet, verified `0.4.0-phase4`) | `docs/phase4-report.md`, `docs/screenshots/phase4-*.png` |
+| 5 | File manager | **Done** (real arm64 tablet, verified `0.5.0-phase5`) | `docs/phase5-report.md`, `docs/screenshots/phase5-*.png` |
+| 6 | Tools runtime | Not started | — |
+| 7 | Local backup and device sync | Not started | — |
+| 8 | AI harness and agent optimizations | Not started | — |
+| 9 | Performance and testing | Not started | — |
+| 10 | Full customization | Not started | — |
+| 11 | Snapshots and self-heal | Not started | — |
+| 12 | Final integration and release | Not started | — |
+
+## Pickup Audit (2026-12-27 16:50 IST)
+
+Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-v8a):
+
+- Previous AI completed Phases 1–3 and wrote `docs/phase1-report.md`–`docs/phase3-report.md`, updated `plan.md` and `README.md`.
+- Previous AI implemented Phase 4 code (15:38–15:41):
+  - `app/build.gradle.kts`: bumped to `versionCode = 4`, `versionName = "0.4.0-phase4"`.
+  - `app/src/main/java/dev/x5/app/Panes.kt`: added `stateUrls()`, `stateActiveTab()`, `setActive(Boolean)`, `onTrimMemory(Int)`.
+  - `app/src/main/java/dev/x5/app/BrowserPane.kt`: full browser pane (toolbar Back/Forward/Reload-Stop, URL bar, tab strip with lazy WebViews, `MAX_TABS = 6`, cookies, `Downloads/` HTTP & `data:` downloads, `~/path` & `/path` X5-storage file access, file chooser wiring, `onTrimMemory` cache clearing).
+  - `app/src/main/java/dev/x5/app/MainActivity.kt`: tab-state JSON persistence, browser shortcuts (`Ctrl+L/T/W/R/[/]/PageUp/PageDown`, `F5`), launcher/`x5` commands (`tab`, `back`, `forward`, `reload`, `stop`, `home`, `close-tab`), `onActivityResult` file chooser, `onTrimMemory`, `CookieManager.flush()` in `onPause`.
+- Built APK `app/build/outputs/apk/debug/app-debug.apk` (1,509,914 bytes) at 15:42 and installed on TB330FU at 15:42:42.
+- Missing from Phase 4: no `docs/phase4-report.md`, no `docs/screenshots/phase4-*.png`, no Phase 4 section in `plan.md`, `README.md` still said Phase 3, no final Phase 4 measurements/benchmarks.
+
+### Code Audit & Hardening (Phase 4)
+
+- [x] Fix `file://` path restriction in `BrowserPane.kt`: `resolveUrl` and `shouldOverrideUrlLoading` now confine `file://` URLs strictly to `activity.filesDir` via `isInsideX5Storage`.
+- [x] Add `onStateChanged` persistence callback from `BrowserPane` to `MainActivity.saveLayout()` so tab open/close/switch and navigation persist immediately.
+- [x] Handle Back/Forward returning to home page (`about:blank` / `HOME_HTML`) so `tab.isHome` and URL bar update properly.
+- [x] Add critical-memory eviction in `BrowserPane.onTrimMemory` (`TRIM_MEMORY_RUNNING_CRITICAL` / `>= TRIM_MEMORY_MODERATE` destroys hidden tab WebViews while preserving URLs for lazy reload).
+- [x] Add thin 2dp load progress indicator bar under the browser toolbar (uses `scaleX` driven by `onProgressChanged`).
+- [x] Add safe `Escape` stop shortcut when browser pane is focused, loading, and URL bar is not focused.
+
+### Live Device Bugs Found & Fixed (TB330FU)
+
+- [x] `shouldOverrideUrlLoading` overwrote `tab.url`/`urlBar` before navigation committed (clicking `Content-Disposition: attachment` `/download` replaced the URL bar with `/download`). Fixed: only update `tab.url` in `onPageStarted`/`onPageFinished`.
+- [x] `onPageStarted` mutated `tab.url` before `onPageFinished` compared `prevUrl != tab.url`, so Back/Forward skipped `onStateChanged` persistence. Fixed: emit `onStateChanged?.invoke()` in `onPageStarted` when URL/home changes.
+- [x] `data:` download fell back to `download.bin` instead of using MIME extension. Fixed: infer extension via `MimeTypeMap` (including `data:<mime>` header).
+- [x] `splitFocused` popped up the soft keyboard and stole URL-bar focus even when opening a browser pane with an explicit URL. Fixed: `showIme = !hasHardwareKeyboard() && url.isNullOrBlank()`.
+
+## Phase 4 Checklist — Complete
+
+- [x] Clean rebuild APK (`1,512,078 bytes`, `0.4.0-phase4`, `versionCode 4`) and install on TB330FU
+- [x] Exit criterion 1: Open two sites (`example.com` + `iana.org/domains/reserved`) in split browser panes (`docs/screenshots/phase4-split-sites.png`)
+- [x] Exit criterion 2: Download `data:` (`download.txt`, 40 B) and HTTP (`x5-http-dl.txt`, 39 B, `cookie=x5_sess=ok_123`) into `files/Downloads/` and verify in X5 terminal (`docs/screenshots/phase4-download.png`, `docs/screenshots/phase4-http-cookie.png`)
+- [x] Exit criterion 3: Keyboard-only browsing (`Ctrl+L/T/W/R/[/]/PageUp/PageDown`, `Esc`, `Alt+P` `home`/`back`, `x5 browser`)
+- [x] Cookies persist across `am force-stop`/relaunch (`hdr-cookie: x5_sess=ok_123` sent on first load)
+- [x] Local X5 storage (`~/local-test.html`) works; `file:///etc/hosts` blocked from both link and URL bar
+- [x] Tab limit (`MAX_TABS = 6`) verified (`docs/screenshots/phase4-tabs-limit.png`)
+- [x] Multi-tab layout restore after `am force-stop`/relaunch verified (`docs/screenshots/phase4-restore.png`)
+- [x] `onTrimMemory` verified (`level=10` cache clear, `level=15` hidden WebView evicted)
+- [x] Cold start (3 runs, 2 live WebViews): `1531 / 1519 / 1587 ms` (median **1531 ms**)
+- [x] Memory (restored 3-pane, 2 WebViews, 3 processes): app PSS **104,211 kB** / RSS **236,584 kB**, terminal pair PSS **1,796 kB** / RSS **8,184 kB**, total PSS ~**106.0 MB** / RSS ~**244.8 MB**
+- [x] Write `docs/phase4-report.md`
+- [x] Update `plan.md` (Section 6 milestone M3 + Section 9 Phase 4 results)
+- [x] Update `README.md` (current state Phase 4, browser section, shortcuts, commands, docs list)
+
+## Phase 5 — File manager & direct device storage
+
+- [x] Direct device storage access (`StorageAccess.kt`, `AndroidManifest.xml`): `MANAGE_EXTERNAL_STORAGE` (Android 11+ All Files Access via standard Settings intent, no root/ADB/Shizuku), `READ/WRITE_EXTERNAL_STORAGE` for Android 8–10, `MediaStore.Downloads` fallback on API 29+ for zero-prompt real `Download/` writes, `filesDir` fallback
+- [x] `BrowserPane.kt`: saves downloads directly to real device `Download/` folder; allows `file://` inside `filesDir` and (when granted) `/storage/emulated/0`
+- [x] Shared Rust file operations crate (`rust/x5-fs/`): pure `std`, zero external deps (`list_dir`, `make_dir`, `copy_entry`, `move_entry`, `rename_entry`, `remove_entry`, `format_size`, `format_mtime`, `tsv_escape`)
+- [x] Rust two-pane TUI file manager + `--op` CLI (`rust/x5-fm/`, `libx5fm.so` 381,800 B); wired as `x5fm` / `fm` in `x5sh`
+- [x] Kotlin bridge (`FileOps.kt`) + lightweight keyboard-first GUI panel (`FileManagerPane.kt`): tree/bookmarks + list, copy/move/paste/rename/mkdir/delete, open in terminal/browser, `[Grant Storage]` badge
+- [x] `MainActivity.kt` integration: `F+` button, `files`/`fm` launcher & `x5` commands, `openFileInBrowser`/`openInTerminal`, `path` persistence, permission-change refresh
+- [x] Clean build APK (`1,751,008 bytes`, `0.5.0-phase5`, `versionCode 5`) and install on TB330FU
+- [x] Device verify exit criteria on TB330FU (real `/storage/emulated/0/Download`, move/copy from both GUI and TUI, open file in terminal/browser, layout restore)
+- [x] Fix stale top status, lost Copied/Moved message, and `fm:0` focus label
+- [x] Screenshots (`docs/screenshots/phase5-*.png`), cold-start/memory benchmarks, `docs/phase5-report.md`, update `plan.md` & `README.md`
+
+### Phase 5 Device Verification (TB330FU, 2026-12-27)
+
+- [x] GUI lists real `/storage/emulated/0` and `Download/` (All Files Access granted, zero-prompt)
+- [x] GUI move `Download/x5-gui-move.txt` → `Documents/x5-p5-dst/` (content verified, source removed); GUI copy `x5ui.xml` into the same folder
+- [x] GUI mkdir `x5-gui-new` → rename `x5-gui-renamed` → delete (y/n); hidden toggle; `F5` refresh
+- [x] GUI open: `b` renders `x5ui.xml` in a browser pane via `file:///storage/...`; `t` opens a terminal at the selected directory
+- [x] TUI `x5fm` and `fm` alias: move `Download/document.pdf` → `/storage/emulated/0`, copy back, mkdir/rename/delete, `b` open in browser
+- [x] `x5 files /storage/emulated/0/Download` opens a file-manager pane at the path
+- [x] `[Grant Storage]` badge appears when All Files Access is revoked and opens the system All-files-access page; access returns after grant
+- [x] Layout restore after force-stop: terminal + fm pane, path `/storage/emulated/0`, focus fm
+- [x] Cold start 967/985/997 ms (median **985 ms**); app PSS **43,611 kB** / RSS **150,200 kB**, terminal pair PSS 1,852 kB, 3 processes
+- [x] 11 screenshots `docs/screenshots/phase5-*.png`; `docs/phase5-report.md` written; `plan.md` (M3 + Phase 5 results) and `README.md` updated
+
+## Session Log
+
+- **2026-12-27 16:50** — Audited repo, timestamps, code, and TB330FU device state. Found Phase 4 code already implemented and installed (`0.4.0-phase4`), pending hardening, complete device verification, screenshots, measurements, and documentation. Created `PROGRESS.md`.
+- **2026-12-27 16:54** — Hardened `BrowserPane.kt` and `MainActivity.kt` (`file://` confinement, `onStateChanged`, home history, critical `onTrimMemory` eviction, 2dp progress bar, `Esc` stop).
+- **2026-12-27 16:59** — Live device testing on TB330FU caught 4 bugs (`shouldOverrideUrlLoading` URL mutation, `onPageStarted` persistence skip, `data:` `download.bin` extension, unwanted IME popup on URL split). Fixed all 4, rebuilt cleanly (`1,512,078 bytes`), re-verified all fixes, ran cold-start/memory benchmarks, captured 6 screenshots in `docs/screenshots/phase4-*.png`.
+- **2026-12-27 17:05** — Completed `docs/phase4-report.md`, updated `plan.md`, `README.md`, and `PROGRESS.md`. Phase 4 done; ready for Phase 5.
+- **2026-12-27 17:33** — Picked up Phase 5 (code from the previous session). Rebuilt clean (`1,750,720 bytes`), installed on TB330FU, and verified the GUI panel on real `/storage/emulated/0` (All Files Access).
+- **2026-12-27 17:48** — Device-tested GUI copy/move/mkdir/rename/delete, TUI move/copy/mkdir/rename/delete, `b`/`t` open, `x5 files`, and the `[Grant Storage]` flow; confirmed shared storage changes with `adb shell`.
+- **2026-12-27 18:05** — Fixed stale top status after fm navigation, lost Copied/Moved status text (2.5 s hold), and `focus fm:0` label; clean build `1,751,008 bytes` + reinstall.
+- **2026-12-27 18:10** — Ran cold-start (median 985 ms) and memory (app PSS 43.6 MB, total PSS ~45.5 MB, 3 processes) benchmarks on a restored 2-pane terminal + fm layout; captured 11 screenshots.
+- **2026-12-27 18:20** — Wrote `docs/phase5-report.md`, updated `plan.md`, `README.md`, and `PROGRESS.md`. Phase 5 done; ready for Phase 6.

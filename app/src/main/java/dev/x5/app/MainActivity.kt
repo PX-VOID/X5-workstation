@@ -1,0 +1,1185 @@
+package dev.x5.app
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.text.InputType
+import android.text.TextUtils
+import android.util.Log
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.webkit.CookieManager
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+class MainActivity : Activity() {
+    private class Workspace(val container: PaneContainer)
+
+    private val workspaces = ArrayList<Workspace>()
+    private var active = -1
+
+    private lateinit var chipsRow: LinearLayout
+    private lateinit var statusText: TextView
+    private lateinit var contentHost: FrameLayout
+    private lateinit var launcherBar: LinearLayout
+    private lateinit var launcherInput: EditText
+    private var launcherOpen = false
+
+    private var ctlServer: ControlServer? = null
+    private var ctlPort = 0
+    private var ctlToken = ""
+    private var restoring = false
+    private var resumed = false
+    private var pendingChooserPane: BrowserPane? = null
+
+    private val statusHandler = Handler(Looper.getMainLooper())
+    private val statusUpdateRunnable = Runnable { updateStatusText() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = TerminalView.BG_COLOR
+        window.navigationBarColor = TerminalView.BG_COLOR
+
+        ctlToken = UUID.randomUUID().toString().replace("-", "")
+        val server = ControlServer { line -> handleControlLine(line) }
+        ctlPort = server.start()
+        ctlServer = server
+
+        buildUi()
+        restoring = true
+        val restored = try {
+            restoreLayout()
+        } finally {
+            restoring = false
+        }
+        if (!restored) {
+            createDefaultWorkspace()
+        }
+        Log.i(
+            "X5",
+            "MainActivity created at uptime=${SystemClock.uptimeMillis()}ms " +
+                "ctlPort=$ctlPort workspaces=${workspaces.size} active=$active"
+        )
+    }
+
+    private fun dp(v: Int): Int =
+        (v * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun hasHardwareKeyboard(): Boolean =
+        resources.configuration.keyboard != Configuration.KEYBOARD_NOKEYS
+
+    private fun activeWorkspace(): Workspace? = workspaces.getOrNull(active)
+
+    // ------------------------- UI construction -------------------------
+
+    private fun buildUi() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(TerminalView.BG_COLOR)
+            fitsSystemWindows = true
+        }
+
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFF161B22.toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(36)
+            )
+        }
+        val chipsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        }
+        chipsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        chipsScroll.addView(
+            chipsRow,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        row.addView(chipsScroll)
+
+        fun addBarButton(label: String, desc: String, action: () -> Unit) {
+            val tv = TextView(this).apply {
+                text = label
+                contentDescription = desc
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextColor(0xFFE6EDF3.toInt())
+                setPadding(dp(7), dp(6), dp(7), dp(6))
+                isFocusable = false
+                isClickable = true
+                setBackgroundColor(0xFF161B22.toInt())
+                setOnClickListener { action() }
+            }
+            row.addView(tv)
+        }
+        // Touch-secondary buttons; all actions also have keyboard shortcuts.
+        addBarButton("+", "New workspace") { newWorkspace() }
+        addBarButton("T+", "Split terminal right") { splitFocused(Dir.RIGHT, "terminal") }
+        addBarButton("B+", "Split browser right") { splitFocused(Dir.RIGHT, "browser", null) }
+        addBarButton("F+", "Split file manager right") { splitFocused(Dir.RIGHT, "files", null) }
+        addBarButton("×", "Close pane") { closeFocused() }
+        addBarButton(":", "Command launcher") { openLauncher(showIme = true) }
+
+        topBar.addView(row)
+        statusText = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTextColor(0xFF8B949E.toInt())
+            setPadding(dp(8), dp(1), dp(8), dp(3))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        topBar.addView(statusText)
+        root.addView(topBar)
+
+        contentHost = FrameLayout(this).apply {
+            setBackgroundColor(TerminalView.BG_COLOR)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+        }
+
+        launcherBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(0xFF1F2630.toInt())
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            visibility = View.GONE
+            elevation = dp(4).toFloat()
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP
+            )
+        }
+        val prompt = TextView(this).apply {
+            text = ":"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(TerminalView.CURSOR_COLOR)
+            setPadding(0, 0, dp(6), 0)
+            isFocusable = false
+        }
+        launcherInput = EditText(this).apply {
+            setSingleLine(true)
+            hint = "term | browser URL | files [path] | tab [URL] | split dir [term|web|fm] | focus/resize/move | close | ws N|new"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(0xFFE6EDF3.toInt())
+            setHintTextColor(0xFF8B949E.toInt())
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_GO
+            setBackgroundColor(0xFF0B0F14.toInt())
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setOnEditorActionListener { _, actionId, ev ->
+                if (actionId == EditorInfo.IME_ACTION_GO ||
+                    (ev != null && ev.action == KeyEvent.ACTION_DOWN &&
+                        (ev.keyCode == KeyEvent.KEYCODE_ENTER ||
+                            ev.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER))
+                ) {
+                    executeLauncher()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        launcherBar.addView(prompt)
+        launcherBar.addView(
+            launcherInput,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        contentHost.addView(launcherBar)
+        root.addView(contentHost)
+        setContentView(root)
+    }
+
+    private fun createPane(
+        kind: String,
+        url: String?,
+        urls: List<String?>? = null,
+        activeTab: Int = 0,
+        path: String? = null
+    ): Pane {
+        val pane = when (kind) {
+            "browser" -> {
+                val initial = urls ?: if (url.isNullOrBlank()) emptyList() else listOf(url)
+                BrowserPane(this, initial, activeTab)
+            }
+            "files" -> FileManagerPane(this, path)
+            else -> TerminalPane(this, ctlPort, ctlToken, path)
+        }
+        when (pane) {
+            is TerminalPane -> pane.onGridChanged = { postStatusUpdate() }
+            is BrowserPane -> pane.onStateChanged = { saveLayout() }
+            is FileManagerPane -> pane.onStateChanged = {
+                saveLayout()
+                postStatusUpdate()
+            }
+        }
+        return pane
+    }
+
+    private fun updatePaneActiveState() {
+        for ((i, ws) in workspaces.withIndex()) {
+            val on = resumed && i == active
+            for (p in Layout.leaves(ws.container.root)) p.setActive(on)
+        }
+    }
+
+    private fun addWorkspace(root: LayoutNode, focusIndex: Int = 0): Workspace {
+        var wsRef: Workspace? = null
+        val container = PaneContainer(
+            this,
+            root,
+            onTapFocus = { pane -> wsRef?.let { focusPane(it, pane) } },
+            onLayoutCommitted = { saveLayout() }
+        )
+        val ws = Workspace(container)
+        wsRef = ws
+        val panes = Layout.leaves(root)
+        val target = panes.getOrNull(focusIndex.coerceIn(0, maxOf(0, panes.size - 1)))
+            ?: panes.firstOrNull()
+        container.setFocusedPane(target)
+        container.visibility = View.GONE
+        contentHost.addView(
+            container,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        workspaces.add(ws)
+        return ws
+    }
+
+    private fun createDefaultWorkspace() {
+        val pane = createPane("terminal", null)
+        addWorkspace(LayoutNode.Leaf(pane), 0)
+        active = workspaces.size - 1
+        activateWorkspace(active, requestView = true, persist = false)
+        rebuildChips()
+        saveLayout()
+    }
+
+    private fun activateWorkspace(
+        index: Int,
+        requestView: Boolean = true,
+        showIme: Boolean = false,
+        persist: Boolean = true
+    ) {
+        val ws = workspaces.getOrNull(index) ?: return
+        active = index
+        for ((i, w) in workspaces.withIndex()) {
+            w.container.visibility = if (i == index) View.VISIBLE else View.GONE
+        }
+        ws.container.requestLayout()
+        updatePaneActiveState()
+        val pane = ws.container.focusedPane
+            ?: Layout.leaves(ws.container.root).firstOrNull()
+        if (pane != null) {
+            focusPane(ws, pane, requestView = requestView, showIme = showIme, persist = persist)
+        }
+        rebuildChips()
+        postStatusUpdate()
+        if (persist) saveLayout()
+    }
+
+    private fun scheduleSoftKeyboard(ws: Workspace, pane: Pane) {
+        pane.view.postDelayed({
+            if (workspaces.getOrNull(active) === ws &&
+                ws.container.focusedPane === pane &&
+                !launcherOpen
+            ) {
+                pane.showSoftKeyboard()
+            }
+        }, 300)
+    }
+
+    private fun focusPane(
+        ws: Workspace,
+        pane: Pane,
+        requestView: Boolean = false,
+        showIme: Boolean = false,
+        persist: Boolean = true
+    ) {
+        if (workspaces.getOrNull(active) !== ws) return
+        ws.container.setFocusedPane(pane)
+        if (requestView) pane.requestViewFocus()
+        if (showIme) scheduleSoftKeyboard(ws, pane)
+        postStatusUpdate()
+        if (persist) saveLayout()
+    }
+
+    private fun rebuildChips() {
+        chipsRow.removeAllViews()
+        for ((i, ws) in workspaces.withIndex()) {
+            val leaves = Layout.leaves(ws.container.root)
+            val kinds = leaves.map { it.kind }.toSet()
+            val base = when {
+                kinds.size > 1 -> "mix"
+                kinds.firstOrNull() == "browser" -> "web"
+                kinds.firstOrNull() == "files" -> "fm"
+                else -> "sh"
+            }
+            val label = if (leaves.size > 1) "${i + 1} $base ${leaves.size}p" else "${i + 1} $base"
+            val tv = TextView(this).apply {
+                text = label
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(if (i == active) Color.WHITE else 0xFF8B949E.toInt())
+                setBackgroundColor(
+                    if (i == active) 0xFF30363D.toInt() else 0xFF161B22.toInt()
+                )
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                isFocusable = false
+                isClickable = true
+                setOnClickListener {
+                    activateWorkspace(i, requestView = true)
+                }
+                setOnLongClickListener {
+                    removeWorkspaceAt(i)
+                    true
+                }
+            }
+            chipsRow.addView(tv)
+        }
+    }
+
+    private fun postStatusUpdate() {
+        statusHandler.removeCallbacks(statusUpdateRunnable)
+        statusHandler.post(statusUpdateRunnable)
+    }
+
+    private fun updateStatusText() {
+        val ws = workspaces.getOrNull(active) ?: return
+        val leaves = Layout.leaves(ws.container.root)
+        val focus = ws.container.focusedPane
+        val text = "ws ${active + 1}/${workspaces.size}  panes ${leaves.size}  " +
+            "focus ${focus?.displayName() ?: "none"}"
+        if (statusText.text.toString() != text) {
+            statusText.text = text
+        }
+    }
+
+    private fun showNotice(msg: String) {
+        statusText.text = msg
+        statusHandler.postDelayed(statusUpdateRunnable, 3000)
+    }
+
+    // ------------------------- layout operations -------------------------
+
+    private fun splitFocused(
+        dir: Dir,
+        kind: String,
+        url: String? = null,
+        path: String? = null
+    ): String {
+        val ws = activeWorkspace() ?: return "err: no workspace"
+        val container = ws.container
+        val target = container.focusedPane
+            ?: Layout.leaves(container.root).firstOrNull()
+            ?: return "err: no pane"
+        val pane = createPane(kind, url, path = path)
+        val newRoot = Layout.split(container.root, target, dir, pane)
+        if (Layout.findLeaf(newRoot, pane) == null) {
+            pane.destroy()
+            return "err: could not split"
+        }
+        container.setRoot(newRoot)
+        updatePaneActiveState()
+        focusPane(
+            ws,
+            pane,
+            requestView = true,
+            showIme = !hasHardwareKeyboard() && url.isNullOrBlank() && kind != "files"
+        )
+        rebuildChips()
+        postStatusUpdate()
+        saveLayout()
+        return "ok: split $dir with $kind (${Layout.leaves(newRoot).size} panes)"
+    }
+
+    private fun closeFocused(): String {
+        val ws = activeWorkspace() ?: return "err: no workspace"
+        val container = ws.container
+        val target = container.focusedPane
+            ?: Layout.leaves(container.root).firstOrNull()
+            ?: return "err: no pane"
+        val oldLeaves = Layout.leaves(container.root)
+        val idx = oldLeaves.indexOf(target).coerceAtLeast(0)
+        val newRoot = Layout.close(container.root, target)
+        if (newRoot == null) {
+            if (workspaces.size > 1) {
+                removeWorkspaceAt(active)
+                return "ok: closed workspace"
+            }
+            val fresh = createPane("terminal", null)
+            container.setRoot(LayoutNode.Leaf(fresh))
+            updatePaneActiveState()
+            focusPane(
+                ws,
+                fresh,
+                requestView = true,
+                showIme = !hasHardwareKeyboard()
+            )
+        } else {
+            val newLeaves = Layout.leaves(newRoot)
+            val nextFocus = newLeaves.getOrNull(idx.coerceAtMost(newLeaves.size - 1))
+                ?: newLeaves.first()
+            container.setRoot(newRoot)
+            updatePaneActiveState()
+            focusPane(ws, nextFocus, requestView = true)
+        }
+        rebuildChips()
+        postStatusUpdate()
+        saveLayout()
+        return "ok: closed pane"
+    }
+
+    private fun removeWorkspaceAt(index: Int) {
+        if (index !in workspaces.indices) return
+        val wasActive = index == active
+        val ws = workspaces.removeAt(index)
+        contentHost.removeView(ws.container)
+        ws.container.destroyAll()
+        if (workspaces.isEmpty()) {
+            active = -1
+            createDefaultWorkspace()
+            return
+        }
+        if (index < active) active -= 1
+        if (wasActive || active !in workspaces.indices) {
+            active = index.coerceAtMost(workspaces.size - 1)
+        }
+        activateWorkspace(active, requestView = true)
+        rebuildChips()
+        postStatusUpdate()
+        saveLayout()
+    }
+
+    private fun newWorkspace(): String {
+        val pane = createPane("terminal", null)
+        addWorkspace(LayoutNode.Leaf(pane), 0)
+        active = workspaces.size - 1
+        activateWorkspace(
+            active,
+            requestView = true,
+            showIme = !hasHardwareKeyboard()
+        )
+        rebuildChips()
+        postStatusUpdate()
+        saveLayout()
+        return "ok: workspace ${active + 1}"
+    }
+
+    private fun focusDirection(dir: Dir): Boolean {
+        val ws = activeWorkspace() ?: return false
+        val container = ws.container
+        val cur = container.focusedPane ?: return false
+        val next = container.neighbor(cur, dir) ?: return false
+        focusPane(ws, next, requestView = true)
+        return true
+    }
+
+    private fun resizeFocused(dir: Dir): Boolean {
+        val ws = activeWorkspace() ?: return false
+        val container = ws.container
+        val cur = container.focusedPane ?: return false
+        if (!Layout.adjustResize(container.root, cur, dir, 0.05f)) return false
+        container.requestLayout()
+        container.invalidate()
+        postStatusUpdate()
+        saveLayout()
+        return true
+    }
+
+    private fun swapFocused(dir: Dir): Boolean {
+        val ws = activeWorkspace() ?: return false
+        val container = ws.container
+        val cur = container.focusedPane ?: return false
+        val other = container.neighbor(cur, dir) ?: return false
+        if (!Layout.swapPanes(container.root, cur, other)) return false
+        container.requestLayout()
+        container.invalidate()
+        postStatusUpdate()
+        saveLayout()
+        return true
+    }
+
+    private fun moveNext(): Boolean {
+        val ws = activeWorkspace() ?: return false
+        val container = ws.container
+        val cur = container.focusedPane ?: return false
+        val leaves = Layout.leaves(container.root)
+        if (leaves.size < 2) return false
+        val idx = leaves.indexOf(cur)
+        if (idx < 0) return false
+        val other = leaves[(idx + 1) % leaves.size]
+        if (!Layout.swapPanes(container.root, cur, other)) return false
+        container.requestLayout()
+        container.invalidate()
+        postStatusUpdate()
+        saveLayout()
+        return true
+    }
+
+    // ------------------------- command launcher / control -------------------------
+
+    private fun openLauncher(showIme: Boolean) {
+        launcherOpen = true
+        launcherBar.visibility = View.VISIBLE
+        launcherInput.setText("")
+        launcherInput.requestFocus()
+        if (showIme) {
+            launcherInput.postDelayed({
+                if (launcherOpen) {
+                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                    imm.showSoftInput(launcherInput, InputMethodManager.SHOW_IMPLICIT)
+                }
+            }, 80)
+        }
+    }
+
+    private fun closeLauncher(refocusPane: Boolean = true) {
+        if (!launcherOpen && launcherBar.visibility != View.VISIBLE) return
+        launcherOpen = false
+        launcherBar.visibility = View.GONE
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(launcherInput.windowToken, 0)
+        if (refocusPane) {
+            activeWorkspace()?.container?.focusedPane?.requestViewFocus()
+        }
+    }
+
+    private fun executeLauncher() {
+        if (!launcherOpen) return
+        val cmd = launcherInput.text.toString().trim()
+        closeLauncher(refocusPane = false)
+        if (cmd.isNotEmpty()) {
+            val reply = execCommand(cmd)
+            if (reply.startsWith("err:")) {
+                showNotice(reply.removePrefix("err:").trim())
+            }
+        }
+        val ws = activeWorkspace()
+        ws?.container?.focusedPane?.let { pane ->
+            if (pane is BrowserPane && pane.isAddressFocused()) {
+                if (!hasHardwareKeyboard()) scheduleSoftKeyboard(ws, pane)
+            } else {
+                pane.requestViewFocus()
+                if (!hasHardwareKeyboard()) {
+                    scheduleSoftKeyboard(ws, pane)
+                }
+            }
+        }
+    }
+
+    private fun parseDir(s: String): Dir? = when (s.lowercase()) {
+        "left", "l" -> Dir.LEFT
+        "right", "r" -> Dir.RIGHT
+        "up", "u" -> Dir.UP
+        "down", "d" -> Dir.DOWN
+        else -> null
+    }
+
+    private fun execCommand(raw: String): String {
+        val t = raw.trim()
+        if (t.isEmpty()) return "err: empty command"
+        val parts = t.split(Regex("\\s+"))
+        val cmd = parts[0].lowercase()
+        fun arg(i: Int): String = parts.getOrNull(i) ?: ""
+        return when (cmd) {
+            "term", "terminal", "t" -> {
+                val dir = parseDir(arg(1)) ?: Dir.RIGHT
+                splitFocused(dir, "terminal")
+            }
+            "browser", "web", "b" -> {
+                val url = parts.drop(1).joinToString(" ").ifBlank { null }
+                splitFocused(Dir.RIGHT, "browser", url)
+            }
+            "files", "fm", "f" -> {
+                val path = parts.drop(1).joinToString(" ").ifBlank { null }
+                splitFocused(Dir.RIGHT, "files", null, path)
+            }
+            "open" -> when (arg(1).lowercase()) {
+                "terminal", "term", "t" -> splitFocused(Dir.RIGHT, "terminal")
+                "browser", "web", "b" -> {
+                    val url = parts.drop(2).joinToString(" ").ifBlank { null }
+                    splitFocused(Dir.RIGHT, "browser", url)
+                }
+                "files", "fm", "f" -> {
+                    val path = parts.drop(2).joinToString(" ").ifBlank { null }
+                    splitFocused(Dir.RIGHT, "files", null, path)
+                }
+                else -> "err: open what? (terminal|browser|files)"
+            }
+            "split" -> {
+                val dir = parseDir(arg(1))
+                    ?: return "err: split direction? (left|right|up|down)"
+                val kind = when (arg(2).lowercase()) {
+                    "", "term", "terminal", "t" -> "terminal"
+                    "browser", "web", "b" -> "browser"
+                    "files", "fm", "f" -> "files"
+                    else -> return "err: split kind? (term|browser|files)"
+                }
+                val rest = parts.drop(3).joinToString(" ").ifBlank { null }
+                if (kind == "files") {
+                    splitFocused(dir, kind, null, rest)
+                } else {
+                    splitFocused(dir, kind, rest)
+                }
+            }
+            "focus" -> {
+                val dir = parseDir(arg(1)) ?: return "err: focus direction?"
+                if (focusDirection(dir)) "ok: focused $dir" else "err: no pane $dir"
+            }
+            "resize" -> {
+                val dir = parseDir(arg(1)) ?: return "err: resize direction?"
+                if (resizeFocused(dir)) "ok: resized $dir" else "err: no split to resize"
+            }
+            "move" -> {
+                val a = arg(1).lowercase()
+                if (a.isEmpty() || a == "next") {
+                    if (moveNext()) "ok: moved" else "err: no other pane"
+                } else {
+                    val dir = parseDir(a) ?: return "err: move direction?"
+                    if (swapFocused(dir)) "ok: moved $dir" else "err: no neighbor $dir"
+                }
+            }
+            "tab", "newtab", "new-tab" -> {
+                val b = focusedBrowser() ?: return "err: no browser pane focused"
+                val url = parts.drop(1).joinToString(" ").ifBlank { null }
+                b.newTab(
+                    url,
+                    focusAddress = url == null,
+                    showIme = url == null && !hasHardwareKeyboard()
+                )
+            }
+            "back" -> {
+                val b = focusedBrowser() ?: return "err: no browser pane focused"
+                if (b.back()) "ok: back" else "err: cannot go back"
+            }
+            "forward" -> {
+                val b = focusedBrowser() ?: return "err: no browser pane focused"
+                if (b.forward()) "ok: forward" else "err: cannot go forward"
+            }
+            "reload" -> {
+                val b = focusedBrowser() ?: return "err: no browser pane focused"
+                if (b.reload()) "ok: reloaded" else "err: cannot reload"
+            }
+            "stop" -> {
+                val b = focusedBrowser() ?: return "err: no browser pane focused"
+                if (b.stop()) "ok: stopped" else "err: not loading"
+            }
+            "home" -> {
+                val b = focusedBrowser() ?: return "err: no browser pane focused"
+                if (b.home()) "ok: home" else "err: no tab"
+            }
+            "close-tab", "closetab" -> {
+                val b = focusedBrowser() ?: return "err: no browser pane focused"
+                b.closeActiveTab()
+            }
+            "close" -> closeFocused()
+            "workspace", "ws" -> {
+                val a = arg(1).lowercase()
+                when {
+                    a == "new" || a == "n" -> newWorkspace()
+                    a.isEmpty() -> "err: workspace N|new"
+                    else -> {
+                        val n = a.toIntOrNull()
+                        if (n == null) return "err: workspace N|new"
+                        val idx = n - 1
+                        if (idx !in workspaces.indices) {
+                            "err: no workspace $n"
+                        } else {
+                            activateWorkspace(idx, requestView = true)
+                            saveLayout()
+                            "ok: workspace $n"
+                        }
+                    }
+                }
+            }
+            "new-ws", "newws" -> newWorkspace()
+            "save" -> {
+                saveLayout()
+                "ok: layout saved"
+            }
+            "help" -> "ok: term | browser URL | files [path] | tab [URL] | back|forward|reload|stop|home | close-tab | split dir [term|web|fm] [URL|path] | focus|resize|move dir | close | ws N|new | save"
+            else -> "err: unknown command: $cmd"
+        }
+    }
+
+    private fun handleControlLine(line: String): String {
+        val tab = line.indexOf('\t')
+        if (tab < 0) return "err: bad request"
+        val token = line.substring(0, tab)
+        if (token != ctlToken) return "err: bad token"
+        val cmd = line.substring(tab + 1).trim()
+        val latch = CountDownLatch(1)
+        var reply = "err: timeout"
+        runOnUiThread {
+            try {
+                reply = execCommand(cmd)
+            } catch (e: Exception) {
+                reply = "err: ${e.message}"
+            }
+            latch.countDown()
+        }
+        if (!latch.await(3, TimeUnit.SECONDS)) return "err: timeout"
+        return reply
+    }
+
+    private fun focusedBrowser(): BrowserPane? =
+        activeWorkspace()?.container?.focusedPane as? BrowserPane
+
+    fun openFileInBrowser(path: String) {
+        val url = "file://$path"
+        val ws = activeWorkspace() ?: return
+        val existing = Layout.leaves(ws.container.root).firstOrNull { it is BrowserPane } as? BrowserPane
+        if (existing != null) {
+            focusPane(ws, existing, requestView = true)
+            existing.newTab(url, focusAddress = false, showIme = false)
+        } else {
+            splitFocused(Dir.RIGHT, "browser", url)
+        }
+    }
+
+    fun openInTerminal(dir: String) {
+        splitFocused(Dir.RIGHT, "terminal", null, dir)
+    }
+
+    fun openFileChooser(pane: BrowserPane, intent: Intent) {
+        pendingChooserPane?.onFileChooserResult(Activity.RESULT_CANCELED, null)
+        pendingChooserPane = pane
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_FILE_CHOOSER)
+        } catch (e: Exception) {
+            pendingChooserPane = null
+            pane.onFileChooserResult(Activity.RESULT_CANCELED, null)
+            showNotice("File picker unavailable")
+        }
+    }
+
+    fun cancelFileChooser(pane: BrowserPane) {
+        if (pendingChooserPane === pane) pendingChooserPane = null
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_FILE_CHOOSER) {
+            val pane = pendingChooserPane
+            pendingChooserPane = null
+            pane?.onFileChooserResult(resultCode, data)
+        }
+    }
+
+    // ------------------------- layout persistence -------------------------
+
+    private fun nodeToJson(node: LayoutNode): JSONObject = when (node) {
+        is LayoutNode.Leaf -> JSONObject().apply {
+            put("type", "pane")
+            put("kind", node.pane.kind)
+            if (node.pane is BrowserPane) {
+                val tabsArr = JSONArray()
+                for (u in node.pane.stateUrls().orEmpty()) tabsArr.put(u)
+                put("tabs", tabsArr)
+                put("tab", node.pane.stateActiveTab())
+            }
+            val url = node.pane.stateUrl()
+            if (!url.isNullOrEmpty()) put("url", url)
+            val path = node.pane.statePath()
+            if (!path.isNullOrEmpty()) put("path", path)
+        }
+        is LayoutNode.Split -> JSONObject().apply {
+            put("type", "split")
+            put("orientation", if (node.orientation == SplitOrient.HORIZONTAL) "h" else "v")
+            put("ratio", node.ratio.toDouble())
+            put("first", nodeToJson(node.first))
+            put("second", nodeToJson(node.second))
+        }
+    }
+
+    private fun jsonToNode(o: JSONObject): LayoutNode {
+        val type = o.optString("type", "pane")
+        if (type == "split") {
+            val orient = if (o.optString("orientation", "h") == "v") {
+                SplitOrient.VERTICAL
+            } else {
+                SplitOrient.HORIZONTAL
+            }
+            val ratio = o.optDouble("ratio", 0.5)
+                .toFloat()
+                .coerceIn(Layout.MIN_RATIO, Layout.MAX_RATIO)
+            val first = jsonToNode(o.getJSONObject("first"))
+            val second = jsonToNode(o.getJSONObject("second"))
+            return LayoutNode.Split(orient, ratio, first, second)
+        }
+        val kind = when (o.optString("kind", "terminal")) {
+            "browser" -> "browser"
+            "files" -> "files"
+            else -> "terminal"
+        }
+        if (kind == "browser") {
+            var urls: List<String?>? = null
+            val tabsArr = o.optJSONArray("tabs")
+            if (tabsArr != null) {
+                val list = ArrayList<String?>()
+                for (i in 0 until tabsArr.length()) {
+                    val u = tabsArr.optString(i, "").trim()
+                    list.add(u.ifEmpty { null })
+                }
+                if (list.isNotEmpty()) urls = list
+            }
+            if (urls == null) {
+                val url = o.optString("url", "").ifBlank { null }
+                urls = if (url != null) listOf(url) else emptyList()
+            }
+            val tabIdx = o.optInt("tab", 0)
+            return LayoutNode.Leaf(createPane("browser", null, urls, tabIdx))
+        }
+        val url = o.optString("url", "").ifBlank { null }
+        val path = o.optString("path", "").ifBlank { null }
+        return LayoutNode.Leaf(createPane(kind, url, path = path))
+    }
+
+    private fun saveLayout() {
+        if (restoring) return
+        if (workspaces.isEmpty()) return
+        try {
+            val rootObj = JSONObject()
+            rootObj.put("version", 1)
+            rootObj.put("active", active)
+            val arr = JSONArray()
+            for (ws in workspaces) {
+                val wobj = JSONObject()
+                wobj.put("root", nodeToJson(ws.container.root))
+                val leaves = Layout.leaves(ws.container.root)
+                wobj.put("focus", leaves.indexOf(ws.container.focusedPane).coerceAtLeast(0))
+                arr.put(wobj)
+            }
+            rootObj.put("workspaces", arr)
+            getSharedPreferences(PREFS, MODE_PRIVATE)
+                .edit()
+                .putString(KEY_LAYOUT, rootObj.toString())
+                .commit()
+        } catch (e: Exception) {
+            Log.w("X5", "saveLayout failed: ${e.message}")
+        }
+    }
+
+    private fun restoreLayout(): Boolean {
+        val raw = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getString(KEY_LAYOUT, null) ?: return false
+        return try {
+            val obj = JSONObject(raw)
+            val arr = obj.optJSONArray("workspaces") ?: return false
+            if (arr.length() == 0) return false
+            val restoredSpecs = ArrayList<Pair<LayoutNode, Int>>()
+            for (i in 0 until arr.length()) {
+                val wobj = arr.optJSONObject(i) ?: return false
+                val rootObj = wobj.optJSONObject("root") ?: return false
+                restoredSpecs.add(jsonToNode(rootObj) to wobj.optInt("focus", 0))
+            }
+            for ((node, focusIdx) in restoredSpecs) {
+                addWorkspace(node, focusIdx)
+            }
+            val savedActive = obj.optInt("active", 0)
+            active = savedActive.coerceIn(0, workspaces.size - 1)
+            activateWorkspace(active, requestView = true, persist = false)
+            rebuildChips()
+            postStatusUpdate()
+            true
+        } catch (e: Exception) {
+            Log.w("X5", "restoreLayout failed: ${e.message}")
+            clearWorkspaces()
+            false
+        }
+    }
+
+    private fun clearWorkspaces() {
+        for (ws in workspaces) {
+            contentHost.removeView(ws.container)
+            ws.container.destroyAll()
+        }
+        workspaces.clear()
+        active = -1
+    }
+
+    // ------------------------- keyboard shortcuts -------------------------
+
+    private fun directionOf(keyCode: Int): Dir? = when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_H -> Dir.LEFT
+        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_L -> Dir.RIGHT
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_K -> Dir.UP
+        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_J -> Dir.DOWN
+        else -> null
+    }
+
+    private fun cycleWorkspace(delta: Int) {
+        if (workspaces.size < 2) return
+        val next = ((active + delta) % workspaces.size + workspaces.size) % workspaces.size
+        activateWorkspace(next, requestView = true)
+        saveLayout()
+    }
+
+    private fun handleShortcut(e: KeyEvent): Boolean {
+        val ctrl = e.isCtrlPressed
+        val alt = e.isAltPressed
+        val shift = e.isShiftPressed
+        val dir = directionOf(e.keyCode)
+
+        // Alt + arrows/HJKL: focus pane.
+        // Alt + Shift + direction: split focused pane, new terminal on that side.
+        if (alt && !ctrl && dir != null) {
+            if (shift) {
+                if (e.repeatCount == 0) splitFocused(dir, "terminal")
+            } else {
+                focusDirection(dir)
+            }
+            return true
+        }
+
+        if (alt && !ctrl && !shift) {
+            when (e.keyCode) {
+                KeyEvent.KEYCODE_P -> {
+                    openLauncher(showIme = false)
+                    return true
+                }
+                KeyEvent.KEYCODE_W -> {
+                    if (e.repeatCount == 0) closeFocused()
+                    return true
+                }
+                KeyEvent.KEYCODE_X -> {
+                    moveNext()
+                    return true
+                }
+                in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> {
+                    val idx = e.keyCode - KeyEvent.KEYCODE_1
+                    if (idx < workspaces.size) {
+                        activateWorkspace(idx, requestView = true)
+                        saveLayout()
+                    }
+                    return true
+                }
+            }
+        }
+
+        if (ctrl && alt && dir != null) {
+            if (shift) {
+                swapFocused(dir)
+            } else {
+                resizeFocused(dir)
+            }
+            return true
+        }
+
+        if (ctrl && !alt) {
+            if (e.keyCode == KeyEvent.KEYCODE_TAB) {
+                cycleWorkspace(if (shift) -1 else 1)
+                return true
+            }
+            if (shift) {
+                when (e.keyCode) {
+                    KeyEvent.KEYCODE_T -> {
+                        if (e.repeatCount == 0) newWorkspace()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_W -> {
+                        if (e.repeatCount == 0) closeFocused()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_P -> {
+                        openLauncher(showIme = false)
+                        return true
+                    }
+                }
+            } else {
+                val browser = focusedBrowser()
+                if (browser != null) {
+                    when (e.keyCode) {
+                        KeyEvent.KEYCODE_L -> {
+                            browser.focusAddress()
+                            return true
+                        }
+                        KeyEvent.KEYCODE_T -> {
+                            if (e.repeatCount == 0) {
+                                val r = browser.newTab(
+                                    null,
+                                    focusAddress = true,
+                                    showIme = !hasHardwareKeyboard()
+                                )
+                                if (r.startsWith("err:")) {
+                                    showNotice(r.removePrefix("err:").trim())
+                                }
+                            }
+                            return true
+                        }
+                        KeyEvent.KEYCODE_W -> {
+                            if (e.repeatCount == 0) browser.closeActiveTab()
+                            return true
+                        }
+                        KeyEvent.KEYCODE_R -> {
+                            if (e.repeatCount == 0) browser.reload()
+                            return true
+                        }
+                        KeyEvent.KEYCODE_PAGE_UP -> {
+                            if (e.repeatCount == 0) browser.selectRelativeTab(-1)
+                            return true
+                        }
+                        KeyEvent.KEYCODE_PAGE_DOWN -> {
+                            if (e.repeatCount == 0) browser.selectRelativeTab(1)
+                            return true
+                        }
+                        KeyEvent.KEYCODE_LEFT_BRACKET -> {
+                            if (e.repeatCount == 0) browser.back()
+                            return true
+                        }
+                        KeyEvent.KEYCODE_RIGHT_BRACKET -> {
+                            if (e.repeatCount == 0) browser.forward()
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+        if (!ctrl && !alt && !shift && e.keyCode == KeyEvent.KEYCODE_F5) {
+            val browser = focusedBrowser()
+            if (browser != null) {
+                browser.reload()
+                return true
+            }
+        }
+        if (!ctrl && !alt && !shift && e.keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            val browser = focusedBrowser()
+            if (browser != null && !browser.isAddressFocused() && browser.isLoading()) {
+                browser.stop()
+                return true
+            }
+        }
+        return false
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (launcherOpen) {
+                when {
+                    event.keyCode == KeyEvent.KEYCODE_BACK ||
+                        event.keyCode == KeyEvent.KEYCODE_ESCAPE -> {
+                        closeLauncher()
+                        return true
+                    }
+                    event.keyCode == KeyEvent.KEYCODE_ENTER ||
+                        event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                        executeLauncher()
+                        return true
+                    }
+                    event.isAltPressed && event.keyCode == KeyEvent.KEYCODE_P -> {
+                        closeLauncher()
+                        return true
+                    }
+                }
+                return super.dispatchKeyEvent(event)
+            }
+            if (handleShortcut(event)) return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    // ------------------------- lifecycle -------------------------
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        updatePaneActiveState()
+        notifyStoragePermissionChanged()
+        if (!launcherOpen) {
+            activeWorkspace()?.container?.focusedPane?.requestViewFocus()
+        }
+        Log.i("X5", "MainActivity resumed at uptime=${SystemClock.uptimeMillis()}ms")
+    }
+
+    private fun notifyStoragePermissionChanged() {
+        for (ws in workspaces) {
+            for (p in Layout.leaves(ws.container.root)) p.onStoragePermissionChanged()
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == StorageAccess.REQ_STORAGE_PERMISSION) {
+            notifyStoragePermissionChanged()
+        }
+    }
+
+    override fun onPause() {
+        resumed = false
+        updatePaneActiveState()
+        saveLayout()
+        try {
+            CookieManager.getInstance().flush()
+        } catch (_: Throwable) {
+        }
+        super.onPause()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        Log.i("X5", "onTrimMemory level=$level")
+        for (ws in workspaces) {
+            for (p in Layout.leaves(ws.container.root)) p.onTrimMemory(level)
+        }
+    }
+
+    override fun onDestroy() {
+        saveLayout()
+        pendingChooserPane = null
+        ctlServer?.stop()
+        ctlServer = null
+        clearWorkspaces()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val PREFS = "x5_state"
+        private const val KEY_LAYOUT = "layout_v1"
+        private const val REQ_FILE_CHOOSER = 4101
+    }
+}
