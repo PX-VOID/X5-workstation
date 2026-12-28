@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
@@ -139,6 +140,7 @@ class BrowserPane(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(0xFFE6EDF3.toInt())
             setHintTextColor(0xFF8B949E.toInt())
+            setHighlightColor(TerminalView.SELECTION_BG)
             setBackgroundColor(0xFF0B0F14.toInt())
             defaultFocusHighlightEnabled = false
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
@@ -258,6 +260,15 @@ class BrowserPane(
 
     // ------------------------- WebView lifecycle -------------------------
 
+    @Suppress("DEPRECATION")
+    private fun enableDarkMode(settings: WebSettings) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            settings.setAlgorithmicDarkeningAllowed(true)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            settings.forceDark = WebSettings.FORCE_DARK_ON
+        }
+    }
+
     private fun activeTab(): Tab? = tabs.getOrNull(active)
 
     private fun tabFor(web: WebView): Tab? = tabs.firstOrNull { it.web === web }
@@ -315,6 +326,7 @@ class BrowserPane(
             mediaPlaybackRequiresUserGesture = true
             setGeolocationEnabled(false)
             setSupportMultipleWindows(false)
+            enableDarkMode(this)
         }
         try {
             CookieManager.getInstance().apply {
@@ -1283,6 +1295,7 @@ class BrowserPane(
         private const val HOME_HTML = """
 <!doctype html><html><head><title>X5 Browser</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
 <style>
 body{margin:0;background:#0b0f14;color:#e6edf3;font-family:sans-serif;display:flex;
 align-items:center;justify-content:center;height:100vh;text-align:center}

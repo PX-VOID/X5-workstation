@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="X5Theme" parent="X5ThemeBase">
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

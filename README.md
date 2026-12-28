@@ -8,7 +8,7 @@
 
 ## 🎯 **X5: A lightweight Linux-style dev environment for Android 8.0+ devices**
 
-**X5 transforms restricted Android devices into a full local development environment** — featuring a terminal, tiling window manager, browser, two file managers, and an on-demand proot Alpine tools runtime (`git`, `nano`, Python, agent CLIs), all packaged in a single ~6.1 MB APK. Built with Kotlin and Rust, arm64-v8a only, minSdk 26.
+**X5 transforms restricted Android devices into a full local development environment** — featuring a terminal, tiling window manager, browser, two file managers, and an on-demand proot Alpine tools runtime (`git`, `nano`, Python, agent CLIs), all packaged in a single ~5.0 MB optimized release APK. Built with Kotlin and Rust, arm64-v8a only, minSdk 26.
 
 **Keywords:** Android development, Linux terminal, tiling window manager, Android app, Rust, Kotlin, arm64, dev environment, mobile development, partial OS, lightweight APK, no-root development, Android shell, file manager, WebView browser, GitHub repository, open source
 
@@ -20,6 +20,7 @@
 [![Kotlin 2.1](https://img.shields.io/badge/Kotlin-2.1-7F52FF?logo=kotlin&logoColor=white)](#architecture)
 [![Rust](https://img.shields.io/badge/Rust-native-000000?logo=rust&logoColor=white)](#architecture)
 [![Phase 6](https://img.shields.io/badge/status-phase%206%20%C2%B7%20tools%20runtime-brightgreen)](#status)
+[![Release](https://img.shields.io/github/v/release/PX-VOID/X5-workstation?label=release&color=2ea043)](https://github.com/PX-VOID/X5-workstation/releases/latest)
 
 </div>
 
@@ -56,7 +57,7 @@ workspace:
 | 3 | Tiling GUI and input | ✅ Done |
 | 4 | Browser pane | ✅ Done |
 | 5 | File manager (GUI + TUI + device storage) | ✅ Done · `0.5.0-phase5` |
-| 6 | Tools runtime (`git`, `nano`, Python, agent CLIs) | ✅ Done · `0.6.0-phase6` |
+| 6 | Tools runtime (`git`, `nano`, Python, agent CLIs) | ✅ Done · `0.6.1-phase6` (release) |
 | 7 | Local backup and device sync | ⏳ Next |
 | 8 | AI harness and agent optimizations | Planned |
 | 9 | Performance and testing | Planned |
@@ -129,6 +130,10 @@ measurements in [`docs/`](docs/).
 |---|---|
 | ![OpenCode TUI answering in X5](docs/screenshots/phase6-opencode.png) | ![nano editing a file in X5](docs/screenshots/phase6-nano.png) |
 
+| Forced dark mode on a light-mode device | Release tools runtime |
+|---|---|
+| ![Terminal, browser and file manager dark while Android night mode is off](docs/screenshots/phase6-1-forced-dark-lightmode.png) | ![git and Python versions in the release build](docs/screenshots/phase6-1-release-tools.png) |
+
 ## Requirements
 
 - Android 8.0+ (API 26), **arm64-v8a** device or emulator.
@@ -144,15 +149,22 @@ measurements in [`docs/`](docs/).
 # Build native programs and the debug APK (arm64-v8a)
 . scripts/env.sh
 ./scripts/build-apk.sh
+
+# Or build the optimized, R8-minified release APK
+./scripts/build-release.sh
 ```
 
-Output: `app/build/outputs/apk/debug/app-debug.apk` (~6.13 MB; includes the
-3.95 MB Alpine minirootfs asset).
+Outputs:
+- Debug: `app/build/outputs/apk/debug/app-debug.apk`.
+- Release: `app/build/outputs/apk/release/app-release.apk` (**~5.01 MB**;
+  includes the 3.95 MB Alpine minirootfs asset; signed with
+  `~/.android/debug.keystore` when present for sideloading).
 `build-rust.sh` installs `libx5sh.so`, `libx5core.so`, `libx5fm.so`,
-`libx5linux.so`, `libx5tuitest.so` and the vendored proot runtime libraries
+`libx5linux.so` and the vendored proot runtime libraries
 (`libx5proot.so`, `libx5proot-loader.so`, `libtalloc.so`,
 `libandroid-shmem.so`) into `app/src/main/jniLibs/arm64-v8a/`. These are
-generated files and are not committed.
+generated files and are not committed. The `x5-tui-test` source stays in the
+repo but is no longer built into the APK.
 
 ### Run
 
@@ -234,21 +246,23 @@ granted.
 
 ## Measurements
 
-On a Lenovo TB330FU (Android 14, arm64, 8 GB RAM), clean debug builds:
+On a Lenovo TB330FU (Android 14, arm64, 8 GB RAM):
 
-| Phase | APK | Cold start (median) | PSS at restored layout |
-|---|---|---|---|
-| 2 — shell only | 1.45 MB | 539 ms | ~39.9 MB |
-| 4 — 2 WebViews | 1.51 MB | 1531 ms | ~106.0 MB |
-| 5 — terminal + file manager | 1.75 MB | 985 ms | ~45.5 MB |
-| 6 — terminal + tools runtime | **6.13 MB** | **725 ms** | **~39.0 MB** |
+| Phase | Build | APK | Cold start (median) | PSS at terminal prompt |
+|---|---|---|---|---|
+| 2 — shell only | debug | 1.45 MB | 539 ms | ~39.9 MB |
+| 4 — 2 WebViews | debug | 1.51 MB | 1531 ms | ~106.0 MB |
+| 5 — terminal + file manager | debug | 1.75 MB | 985 ms | ~45.5 MB |
+| 6 — terminal + tools runtime | debug | 6.13 MB | 725 ms | ~39.0 MB |
+| 6.1 — optimized + forced dark | **release** | **5.01 MB** | **347 ms** | **~27.1 MB** |
 
-WebView memory dominates when browser panes are open. Phase 6's ~39 MB
-figure is the app + terminal at a prompt; on-demand tools add their own
-processes (Python ~7 MB PSS; OpenCode ~0.8–1.9 GB while running).
-On-device rootfs is ~70.7 MB with `git nano python3`; ~296 MB with
-OpenCode kept installed. Numbers and methods per phase are in the
-reports below.
+WebView memory dominates when browser panes are open (a restored 3-pane
+terminal + WebView + file manager layout started in ~704 ms median). Phase
+6.1's ~27 MB figure is the app + terminal shell helper at a prompt;
+on-demand tools add their own processes (Python ~7 MB PSS; OpenCode
+~0.8–1.9 GB while running). On-device rootfs is ~70.7 MB with
+`git nano python3`; ~294 MB with OpenCode kept installed. Numbers and
+methods per phase are in the reports below.
 
 ## Documentation
 
@@ -261,6 +275,7 @@ reports below.
 | [`docs/phase4-report.md`](docs/phase4-report.md) | Browser, tabs, downloads, cookies |
 | [`docs/phase5-report.md`](docs/phase5-report.md) | GUI/TUI file managers, device storage |
 | [`docs/phase6-report.md`](docs/phase6-report.md) | proot Alpine runtime, git, nano, Python, OpenCode |
+| [`docs/phase6-1-report.md`](docs/phase6-1-report.md) | Release shrinking, WebP icons, performance, forced dark mode |
 | [`docs/test-matrix.md`](docs/test-matrix.md) | Device classes and per-phase checks |
 | [`docs/commands-minimal.md`](docs/commands-minimal.md) | Shell, core command, and `x5` reference |
 
@@ -287,6 +302,8 @@ reports below.
   is ~209 MB on disk and uses ~0.8–1.9 GB RAM while running; provider login
   is configured by the user inside X5.
 - Low-end Android 8+ devices are not tested yet.
+- The GitHub release APK is signed with the local Android debug key for
+  sideloading; replace it with a private release key for store distribution.
 
 ## Contributing
 
@@ -330,8 +347,8 @@ This repository is part of the **PX-VOID** GitHub profile. After recently renami
 
 | Metric | Value |
 |---|---|
-| APK Size | ~6.13 MB (debug build, includes 3.95 MB Alpine rootfs asset) |
-| Cold Start | ~725 ms (median) |
+| APK Size | ~5.01 MB (release build, includes 3.95 MB Alpine rootfs asset) |
+| Cold Start | ~347 ms (median, release build) |
 | Architecture | arm64-v8a only |
 | minSdk | 26 (Android 8.0) |
 | Languages | Kotlin, Rust |
@@ -351,7 +368,8 @@ For best search engine indexing:
 ## 📦 Quick Links
 
 - [📖 Full Documentation](docs/)
-- [📊 Phase Reports](docs/phase1-report.md through docs/phase6-report.md)
+- [📦 GitHub Releases](https://github.com/PX-VOID/X5-workstation/releases)
+- [📊 Phase Reports](docs/phase1-report.md through docs/phase6-1-report.md)
 - [📋 Execution Plan](plan.md)
 - [📈 Progress Tracker](PROGRESS.md)
 - [🛠️ Build Instructions](scripts/)

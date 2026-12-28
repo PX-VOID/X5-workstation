@@ -1,10 +1,12 @@
 package dev.x5.app
 
 import android.app.Activity
+import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -17,6 +19,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -55,10 +58,53 @@ class MainActivity : Activity() {
     private val statusHandler = Handler(Looper.getMainLooper())
     private val statusUpdateRunnable = Runnable { updateStatusText() }
 
+    override fun attachBaseContext(newBase: Context) {
+        // Always resolve night-mode resources and dark system widgets even
+        // when the device/ROM is in light mode.
+        val config = Configuration(newBase.resources.configuration)
+        config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+            Configuration.UI_MODE_NIGHT_YES
+        super.attachBaseContext(newBase.createConfigurationContext(config))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                val ui = newBase.applicationContext
+                    .getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+                ui?.setApplicationNightMode(UiModeManager.MODE_NIGHT_YES)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun forceDarkChrome() {
+        val bg = TerminalView.BG_COLOR
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        window.decorView.setBackgroundColor(bg)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.setSystemBarsAppearance(
+                0,
+                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            var flags = window.decorView.systemUiVisibility
+            @Suppress("DEPRECATION")
+            flags = flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+            @Suppress("DEPRECATION")
+            flags = flags and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = flags
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setStatusBarContrastEnforced(false)
+            window.setNavigationBarContrastEnforced(false)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = TerminalView.BG_COLOR
-        window.navigationBarColor = TerminalView.BG_COLOR
+        forceDarkChrome()
 
         LinuxRuntime.ensureExtractedAsync(applicationContext)
 
@@ -208,6 +254,7 @@ class MainActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(0xFFE6EDF3.toInt())
             setHintTextColor(0xFF8B949E.toInt())
+            setHighlightColor(TerminalView.SELECTION_BG)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_GO
             setBackgroundColor(0xFF0B0F14.toInt())
@@ -906,7 +953,7 @@ class MainActivity : Activity() {
             getSharedPreferences(PREFS, MODE_PRIVATE)
                 .edit()
                 .putString(KEY_LAYOUT, rootObj.toString())
-                .commit()
+                .apply()
         } catch (e: Exception) {
             Log.w("X5", "saveLayout failed: ${e.message}")
         }

@@ -46,7 +46,6 @@ class ShellProcess(
         env["X5_COLS"] = cols.toString()
         env["X5_ROWS"] = rows.toString()
         env["X5_CORE_BIN"] = core.absolutePath
-        env["X5_TUI_BIN"] = File(binDir, "libx5tuitest.so").absolutePath
         env["X5_FM_BIN"] = File(binDir, "libx5fm.so").absolutePath
         env["X5_LINUX_BIN"] = File(binDir, "libx5linux.so").absolutePath
         env["X5_PROOT_BIN"] = File(binDir, "libx5proot.so").absolutePath

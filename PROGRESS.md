@@ -11,7 +11,7 @@ Updated: 2026-12-28
 | 3 | Tiling GUI and input | Done (real arm64 tablet) | `docs/phase3-report.md` |
 | 4 | Browser | **Done** (real arm64 tablet, verified `0.4.0-phase4`) | `docs/phase4-report.md`, `docs/screenshots/phase4-*.png` |
 | 5 | File manager | **Done** (real arm64 tablet, verified `0.5.0-phase5`) | `docs/phase5-report.md`, `docs/screenshots/phase5-*.png` |
-| 6 | Tools runtime | **Done** (real arm64 tablet, verified `0.6.0-phase6`) | `docs/phase6-report.md`, `docs/screenshots/phase6-*.png` |
+| 6 | Tools runtime | **Done** (real arm64 tablet, verified `0.6.1-phase6` release) | `docs/phase6-report.md`, `docs/phase6-1-report.md`, `docs/screenshots/phase6*.png` |
 | 7 | Local backup and device sync | Not started | — |
 | 8 | AI harness and agent optimizations | Not started | — |
 | 9 | Performance and testing | Not started | — |
@@ -115,6 +115,17 @@ Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-
 - [x] Removed heavy/unused downloads: Claude Code (326.7 MB), freebuff (137 MB glibc, failed under gcompat), duplicate glibc opencode (~212 MB), node/npm, npm cache (~100 MB), Bun `/tmp` files (~23 MB)
 - [x] 5 screenshots `docs/screenshots/phase6-*.png`; final clean APK `6,134,311 B`; cold-start and memory measurements recorded
 
+
+## Phase 6.1 — Optimization, forced dark mode, release
+
+- [x] Force dark mode + readable contrast fix: explicit dark theme/palette (`values/colors.xml`, `styles.xml`), API-qualified `values-v27`/`values-v29` styles (`windowLightNavigationBar=false`, `forceDarkAllowed=false`, no system-bar contrast enforcement); `MainActivity.attachBaseContext` night-mode override + API 31+ `UiModeManager.setApplicationNightMode`; dark window/system bars; dark selection/highlight colors; WebView algorithmic darkening (API 33+) / `forceDark` (API 29+) + `color-scheme: dark`
+- [x] Verified on TB330FU with Android night mode **off** (`cmd uimode night no`): terminal, browser (`example.com`) and file manager all dark/readable (`docs/screenshots/phase6-1-forced-dark-lightmode.png`)
+- [x] Lightweight/storage/perf: R8 minify + shrinkResources release build (`scripts/build-release.sh`, `app/proguard-rules.pro`, local debug signing config); PNG→WebP icons (resources 90,913 B → 28,744 B); dropped `libx5tuitest.so` build/package (~152 KB compressed saved); `TerminalView.onDraw` reusable `CharArray`; layout `apply()` instead of `commit()`; guest apk cache/tmp cleaned
+- [x] Release APK **5,011,697 B** (4.78 MiB), SHA-256 `37a32e30aee6ba43988076d26c03eaa02d64dac93a5743951022fd59f8176a68`, `0.6.1-phase6`, versionCode 7, `classes.dex` 156,784 B raw
+- [x] Measurements (release, terminal-only): cold start 346/347/332 ms (median **347 ms**; 3-pane restored layout 704 ms median); PSS **~27.1 MB** total (26,198 kB main + 872 kB helper) vs ~39.0 MB Phase 6
+- [x] Release verification: `git 2.45.4`, `Python 3.12.13`, 3-pane layout restore, forced dark on light-mode Android (`docs/screenshots/phase6-1-release-tools.png`)
+- [x] Wrote `docs/phase6-1-report.md`, updated `README.md`, `plan.md`, `PROGRESS.md`; committed, pushed, and published GitHub release `v0.6.1-phase6` with the APK asset
+
 ## Session Log
 
 - **2026-12-27 16:50** — Audited repo, timestamps, code, and TB330FU device state. Found Phase 4 code already implemented and installed (`0.4.0-phase4`), pending hardening, complete device verification, screenshots, measurements, and documentation. Created `PROGRESS.md`.
@@ -130,3 +141,4 @@ Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-
 - **2026-12-28 19:45** — Implemented Phase 6 runtime: Alpine 3.20.9 asset extraction (`LinuxRuntime.kt`), vendored Termux proot/loader/talloc/libandroid-shmem, `rust/x5-linux` launcher, `x5sh` Linux-tool dispatch. Fixed Android 10+ W^X exec denial with `PROOT_LOADER` + nativeLibraryDir libs, `apk` hardlink failure with link2symlink, cwd alias mismatch, and interactive `SIGTTOU` job-control race.
 - **2026-12-28 20:20** — Installed and verified git 2.45.4 (HTTPS clone/commit/branch/local bare-remote push/pull), nano 8.0 (interactive edit/save), Python 3.12.13 (script output + file write) in X5 terminal panes. Removed Claude Code/freebuff per lightweight requirement; installed OpenCode 1.19.6 standalone musl and removed node/npm/duplicate glibc package/caches; OpenCode TUI answered a prompt using its built-in free model.
 - **2026-12-28 20:55** — Final clean build (`6,134,311 B`, `0.6.0-phase6`); measured cold start (median 725 ms), terminal-prompt memory (~39.0 MB PSS, 3 processes), guest startup and storage; copied 5 screenshots; wrote `docs/phase6-report.md` and updated `plan.md`, `README.md`, `PROGRESS.md`. Phase 6 committed and pushed.
+- **2026-12-28 21:25** — Phase 6.1: forced dark theme + WebView dark mode + readable colors verified with Android night mode off; release R8/shrink build with WebP icons and dropped test lib (`5,011,697 B`, `0.6.1-phase6`, versionCode 7); terminal draw buffer + `apply()` layout saves; release benchmark (cold start median 347 ms terminal-only, PSS ~27.1 MB); cleaned guest caches; wrote `docs/phase6-1-report.md`, updated docs, and published GitHub release `v0.6.1-phase6`.

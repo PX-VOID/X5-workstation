@@ -341,6 +341,8 @@ class FileManagerPane(
             setSingleLine(true)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(0xFFE6EDF3.toInt())
+            setHintTextColor(0xFF8B949E.toInt())
+            setHighlightColor(TerminalView.SELECTION_BG)
             setBackgroundColor(0xFF0B0F14.toInt())
             setPadding(dp(6), dp(3), dp(6), dp(3))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS

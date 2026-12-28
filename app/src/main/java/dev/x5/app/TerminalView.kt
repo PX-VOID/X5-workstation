@@ -96,6 +96,7 @@ class TerminalView(context: Context) : View(context) {
         textSize = 15f * density
     }
     private val bgPaint = Paint().apply { style = Paint.Style.FILL }
+    private var drawChars = CharArray(0)
     private val cellW: Int
     private val cellH: Int
     private val baseline: Int
@@ -687,6 +688,7 @@ class TerminalView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(BG_COLOR)
+        if (drawChars.size < cols) drawChars = CharArray(cols)
         val history = scrollback.size
         val topIdx = history - scrollOffset
 
@@ -729,7 +731,6 @@ class TerminalView(context: Context) : View(context) {
             // Text runs (group by foreground color).
             c = 0
             while (c < cols) {
-                val ch = lineChar(line, c)
                 val fgSpec = lineFg(line, c)
                 var e = c + 1
                 while (e < cols && lineFg(line, e) == fgSpec) e++
@@ -739,13 +740,16 @@ class TerminalView(context: Context) : View(context) {
                     if (lineChar(line, k) != ' ') lastNonSpace = k
                 }
                 if (lastNonSpace >= c) {
-                    val sb = StringBuilder(lastNonSpace - c + 1)
-                    for (k in c..lastNonSpace) {
-                        val ck = lineChar(line, k)
-                        sb.append(if (ck == '\u0000') ' ' else ck)
+                    val len = lastNonSpace - c + 1
+                    for (k in 0 until len) {
+                        val ck = lineChar(line, c + k)
+                        drawChars[k] = if (ck == '\u0000') ' ' else ck
                     }
                     paint.color = colorOf(fgSpec, true)
-                    canvas.drawText(sb.toString(), padLeft + c * cellW.toFloat(), yBase.toFloat(), paint)
+                    canvas.drawText(
+                        drawChars, 0, len,
+                        padLeft + c * cellW.toFloat(), yBase.toFloat(), paint
+                    )
                 }
                 c = e
             }
@@ -766,7 +770,8 @@ class TerminalView(context: Context) : View(context) {
                 val ch = lineChar(line, cx)
                 if (ch != ' ' && ch != '\u0000') {
                     paint.color = BG_COLOR
-                    canvas.drawText(ch.toString(), x.toFloat(), (y + baseline).toFloat(), paint)
+                    drawChars[0] = ch
+                    canvas.drawText(drawChars, 0, 1, x.toFloat(), (y + baseline).toFloat(), paint)
                 }
             }
         }

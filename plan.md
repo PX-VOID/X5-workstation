@@ -465,7 +465,7 @@ Exit criteria:
 | M1 | 2 | Shell and terminal work (done on real arm64 tablet; see Section 9) |
 | M2 | 3 | Tiling GUI and input work (done on real arm64 tablet; see Section 9) |
 | M3 | 4–5 | Browser and file managers work (Phases 4 and 5 done on real arm64 tablet; see Section 9) |
-| M4 | 6 | git, nano, Python, agent CLIs run (done on real arm64 tablet; see Section 9) |
+| M4 | 6 | git, nano, Python, agent CLIs run (done on real arm64 tablet; see Section 9; release `0.6.1-phase6` published) |
 | M5 | 7 | Backup and sync work |
 | M6 | 8–9 | Agent resume, tuning, test report |
 | M7 | 10–11 | Own-code editing and snapshot self-heal work |
@@ -735,5 +735,45 @@ Status: complete on the real arm64 tablet (Lenovo TB330FU, Android 14,
 - Open: OpenCode RAM/size on low-RAM devices, provider login in X5,
   W^X loader dependency on future Android policy, low-end Android 8+
   device checks.
+- Next: Phase 7 local backup and device sync.
+
+### Phase 6.1 results (2026-12-28)
+
+Status: complete on the real arm64 tablet (Lenovo TB330FU, Android 14,
+8 GB RAM). Details and evidence: `docs/phase6-1-report.md`.
+
+- Release `0.6.1-phase6` (versionCode 7): R8 minify + `shrinkResources`,
+  ProGuard rules, local debug-key signing for sideload; `scripts/build-release.sh`
+  produces `app-release.apk` **5,011,697 B** (4.78 MiB, SHA-256
+  `37a32e30aee6ba43988076d26c03eaa02d64dac93a5743951022fd59f8176a68`),
+  down from 6,134,311 B Phase 6 debug (-18.3%). `classes.dex` 156,784 B raw
+  / 77,858 B compressed; 16 PNG icons → WebP (resources 90,913 → 28,744 B);
+  `libx5tuitest.so` no longer built/packaged; Alpine asset remains 3.95 MB
+  (78.4% of APK).
+- UI/perf: `TerminalView.onDraw` reuses a `CharArray` (no per-run
+  `StringBuilder`); layout saves use `SharedPreferences.apply()`.
+- Forced dark mode/readability: explicit dark theme palette and platform
+  control/text colors in `styles.xml`; `values-v27`/`values-v29` variants
+  disable light nav bar, OEM `forceDarkAllowed`, and system-bar contrast
+  enforcement; `MainActivity` forces `UI_MODE_NIGHT_YES` in
+  `attachBaseContext` and API 31+ `UiModeManager.setApplicationNightMode`;
+  window/status/nav colors and dark selection highlights set explicitly;
+  WebView uses algorithmic darkening (API 33+) / `forceDark` (API 29+) and
+  `color-scheme: dark`. Verified with Android `cmd uimode night no`:
+  terminal, browser and file manager remain dark/readable
+  (`docs/screenshots/phase6-1-forced-dark-lightmode.png`).
+- Release verification on TB330FU: git 2.45.4 and Python 3.12.13 run in the
+  release build (`docs/screenshots/phase6-1-release-tools.png`); 3-pane
+  layout restore works; guest caches cleaned (rootfs 277 MB + home 17 MB
+  with optional OpenCode retained; tools-only ~70.7 MB).
+- Measurements (release): cold start terminal-only 346/347/332 ms (median
+  **347 ms**; restored 3-pane WebView+FM layout median **704 ms**);
+  terminal-prompt PSS **~27.1 MB** total (26,198 kB main + 872 kB helper),
+  vs ~39.0 MB in Phase 6.
+- Release published: GitHub `v0.6.1-phase6` with
+  `x5-v0.6.1-phase6-arm64.apk`.
+- Open: private release key for store distribution, OpenCode RAM/size on
+  low-RAM devices, provider login in X5, W^X loader dependency on future
+  Android policy, low-end Android 8+ device checks.
 - Next: Phase 7 local backup and device sync.
 

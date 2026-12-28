@@ -11,8 +11,8 @@ android {
         applicationId = "dev.x5.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0-phase6"
+        versionCode = 7
+        versionName = "0.6.1-phase6"
 
         // ARM64 only.
         ndk {
@@ -20,9 +20,29 @@ android {
         }
     }
 
+    signingConfigs {
+        // Releases are signed with the local Android debug key when present.
+        // Replace with a private release keystore outside the repo for store distribution.
+        val debugKey = File(System.getProperty("user.home"), ".android/debug.keystore")
+        if (debugKey.isFile) {
+            create("release") {
+                storeFile = debugKey
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 

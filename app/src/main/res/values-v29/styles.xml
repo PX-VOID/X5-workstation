@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="X5Theme" parent="X5ThemeBase">
+        <item name="android:windowLightNavigationBar">false</item>
+        <!-- Already dark: stop Android/OEM force-dark from inverting our colors. -->
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+    </style>
+</resources>
