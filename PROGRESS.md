@@ -102,3 +102,4 @@ Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-
 - **2026-12-27 18:05** — Fixed stale top status after fm navigation, lost Copied/Moved status text (2.5 s hold), and `focus fm:0` label; clean build `1,751,008 bytes` + reinstall.
 - **2026-12-27 18:10** — Ran cold-start (median 985 ms) and memory (app PSS 43.6 MB, total PSS ~45.5 MB, 3 processes) benchmarks on a restored 2-pane terminal + fm layout; captured 11 screenshots.
 - **2026-12-27 18:20** — Wrote `docs/phase5-report.md`, updated `plan.md`, `README.md`, and `PROGRESS.md`. Phase 5 done; ready for Phase 6.
+- **2026-12-28 19:35** — Plugged the X5 logo into the APK: generated legacy/round/adaptive launcher icons (mipmap-mdpi..xxxhdpi + anydpi-v26) from `X5 logo.png`, added `android:icon`/`roundIcon` in the manifest, and added the small logo to the in-app top bar. Rebuilt (`1,846,446 B`) and verified on TB330FU.

@@ -22,6 +22,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.webkit.CookieManager
@@ -112,6 +113,14 @@ class MainActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(36)
             )
         }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.x5_logo)
+            contentDescription = "X5"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(5), dp(3), dp(5), dp(3))
+            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
+        }
+        row.addView(logo)
         val chipsScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
