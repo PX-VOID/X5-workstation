@@ -9,6 +9,8 @@ API 34, arm64-v8a, 8 GB RAM) in fullscreen mode. The Phase 5 APK is
 `0.5.0-phase5` (versionCode 5), `arm64-v8a` only, `minSdk 26`.
 Screenshots: `docs/screenshots/phase5-*.png`.
 
+See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans.
+
 ## Deliverables
 
 | Deliverable | Status |

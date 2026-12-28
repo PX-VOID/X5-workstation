@@ -4,6 +4,8 @@ Date: 2026-12-27
 
 This report gives the Phase 1 measurements and the tool runtime decision.
 
+See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history across all phases, measurements, and future plans (Phases 7–12).
+
 ## 1. Test environment
 
 - Host: Void Linux, x86_64, 15 GB RAM, KVM available.

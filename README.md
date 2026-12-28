@@ -290,6 +290,8 @@ methods per phase are in the reports below.
 4. **Customization and self-heal** — edit X5 from inside X5, snapshot before
    changes, boot back to the last good state.
 
+See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans (Phases 7–12).
+
 ## Known limits
 
 - `arm64-v8a` only; no 32-bit or x86 devices in production builds.

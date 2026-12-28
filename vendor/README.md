@@ -4,6 +4,8 @@ Third-party binaries needed by the Phase 6 tools runtime. They are shipped
 because the APK must work offline for its base system; tool packages
 (`git`, `nano`, `python3`, ...) are installed later with `apk`.
 
+See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans.
+
 - `proot-arm64` — Termux proot 5.1.107.106, aarch64, from
   `proot_5.1.107.106_aarch64.deb` (GPL-2.0-or-later; see `proot-COPYING`).
   Source: https://github.com/termux/proot. The ELF `NEEDED` string

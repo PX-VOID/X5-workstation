@@ -2,6 +2,8 @@
 
 Phase 1 target: Android 8+ (API 26+), arm64 only. Small RAM and storage.
 
+See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans (Phases 7–12).
+
 ## Device classes
 
 | Class | Android | RAM | CPU | Screen | Storage | Purpose |

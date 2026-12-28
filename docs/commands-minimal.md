@@ -79,3 +79,5 @@ These come from the proot Alpine userland, not from the Rust core set:
 - `node` (for agent CLIs)
 
 The core commands above do not depend on the Alpine userland.
+
+See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans (Phases 7–12).

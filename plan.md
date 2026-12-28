@@ -8,6 +8,10 @@ local Linux-style dev environment: terminal, file manager, browser, and
 tiling GUI. It runs AI harnesses and agent tasks, connects to cloud
 workspaces later, and keeps a full local backup so tasks can continue.
 
+See the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans (Phases 7–12).
+
+## 2. Locked decisions
+
 Main rules:
 
 - Lightweight first. Use the device resources first.

@@ -19,6 +19,8 @@ Updated: 2026-12-28
 | 11 | Snapshots and self-heal | Not started | — |
 | 12 | Final integration and release | Not started | — |
 
+See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements across all phases, and future plans (Phases 7–12).
+
 ## Pickup Audit (2026-12-27 16:50 IST)
 
 Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-v8a):

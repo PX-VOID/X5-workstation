@@ -24,6 +24,8 @@ API 34, arm64-v8a, 8 GB RAM) in desktop/freeform mode. The Phase 2 APK is
 - Parser: simple commands, assignments, pipelines, lists, `&&`/`||`,
   `if/elif/else/fi`, `while/until/do/done`, `for ... in ...`, `{ }`, `( )`,
   trailing redirects, `!`. No functions, `case`, or heredocs.
+
+See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans.
 - Expansion: variables, `$? $# $0..$9 $$ $* $@`, `${VAR}`,
   `${VAR:-w}`, `${VAR:+w}`, `:=`/`?` treated like `:-`, single/double
   quotes, backslash, tilde, field splitting, `$(...)`, backticks, simple
