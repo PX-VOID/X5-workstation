@@ -60,6 +60,8 @@ class MainActivity : Activity() {
         window.statusBarColor = TerminalView.BG_COLOR
         window.navigationBarColor = TerminalView.BG_COLOR
 
+        LinuxRuntime.ensureExtractedAsync(applicationContext)
+
         ctlToken = UUID.randomUUID().toString().replace("-", "")
         val server = ControlServer { line -> handleControlLine(line) }
         ctlPort = server.start()

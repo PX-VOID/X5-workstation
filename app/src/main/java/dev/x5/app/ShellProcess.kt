@@ -48,6 +48,13 @@ class ShellProcess(
         env["X5_CORE_BIN"] = core.absolutePath
         env["X5_TUI_BIN"] = File(binDir, "libx5tuitest.so").absolutePath
         env["X5_FM_BIN"] = File(binDir, "libx5fm.so").absolutePath
+        env["X5_LINUX_BIN"] = File(binDir, "libx5linux.so").absolutePath
+        env["X5_PROOT_BIN"] = File(binDir, "libx5proot.so").absolutePath
+        env["X5_PROOT_LOADER"] = File(binDir, "libx5proot-loader.so").absolutePath
+        env["X5_ROOTFS"] = LinuxRuntime.rootfsDir(appContext).absolutePath
+        env["X5_LINUX_HOME"] = LinuxRuntime.homeDir(appContext).absolutePath
+        env["X5_PROOT_TMP"] = LinuxRuntime.tmpDir(appContext).absolutePath
+        env["X5_HOME"] = appContext.filesDir.absolutePath
         env["X5_STORAGE"] = StorageAccess.sharedStorageRoot().absolutePath
         env["X5_DOWNLOADS"] = StorageAccess.downloadsDir().absolutePath
         if (ctlPort > 0) {

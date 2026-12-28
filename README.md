@@ -8,7 +8,7 @@
 
 ## 🎯 **X5: A lightweight Linux-style dev environment for Android 8.0+ devices**
 
-**X5 transforms restricted Android devices into a full local development environment** — featuring a terminal, tiling window manager, browser, and two file managers, all packaged in a single ~1.75 MB APK. Built with Kotlin and Rust, arm64-v8a only, minSdk 26.
+**X5 transforms restricted Android devices into a full local development environment** — featuring a terminal, tiling window manager, browser, two file managers, and an on-demand proot Alpine tools runtime (`git`, `nano`, Python, agent CLIs), all packaged in a single ~6.1 MB APK. Built with Kotlin and Rust, arm64-v8a only, minSdk 26.
 
 **Keywords:** Android development, Linux terminal, tiling window manager, Android app, Rust, Kotlin, arm64, dev environment, mobile development, partial OS, lightweight APK, no-root development, Android shell, file manager, WebView browser, GitHub repository, open source
 
@@ -19,7 +19,7 @@
 [![arm64-v8a](https://img.shields.io/badge/ABI-arm64--v8a-blue)](#requirements)
 [![Kotlin 2.1](https://img.shields.io/badge/Kotlin-2.1-7F52FF?logo=kotlin&logoColor=white)](#architecture)
 [![Rust](https://img.shields.io/badge/Rust-native-000000?logo=rust&logoColor=white)](#architecture)
-[![Phase 5](https://img.shields.io/badge/status-phase%205%20%C2%B7%20file%20manager-brightgreen)](#status)
+[![Phase 6](https://img.shields.io/badge/status-phase%206%20%C2%B7%20tools%20runtime-brightgreen)](#status)
 
 </div>
 
@@ -41,6 +41,9 @@ workspace:
   Rust file operations layer and work on real `/storage/emulated/0`.
 - **A browser that fits a tile.** WebView pane with tabs, address bar,
   downloads, cookies, X5/device storage access, and low-memory eviction.
+- **Real Linux tools, on demand.** An Alpine minirootfs runs through proot
+  inside terminal panes: `git`, `nano`, Python, `apk` and agent CLIs such
+  as OpenCode. Tools are installed later, not baked into the APK.
 - **Small on purpose.** No AndroidX, no third-party app dependencies, arm64
   only, `minSdk 26`.
 
@@ -53,8 +56,8 @@ workspace:
 | 3 | Tiling GUI and input | ✅ Done |
 | 4 | Browser pane | ✅ Done |
 | 5 | File manager (GUI + TUI + device storage) | ✅ Done · `0.5.0-phase5` |
-| 6 | Tools runtime (`git`, `nano`, Python, agent CLIs) | ⏳ Next |
-| 7 | Local backup and device sync | Planned |
+| 6 | Tools runtime (`git`, `nano`, Python, agent CLIs) | ✅ Done · `0.6.0-phase6` |
+| 7 | Local backup and device sync | ⏳ Next |
 | 8 | AI harness and agent optimizations | Planned |
 | 9 | Performance and testing | Planned |
 | 10 | Full in-app customization | Planned |
@@ -86,6 +89,7 @@ measurements in [`docs/`](docs/).
 │  x5core  ls cat cp mv rm mkdir grep find …                   │
 │  x5fm    two-pane TUI + shared file-op CLI                   │
 │  x5-fs   shared file operations crate (pure std)             │
+│  x5linux proot launcher → Alpine rootfs (git nano python3 …) │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -99,6 +103,9 @@ measurements in [`docs/`](docs/).
 | `rust/x5-fs/` | Shared file operations crate |
 | `rust/x5-fm/` | Two-pane TUI file manager + `--op` CLI |
 | `rust/x5-tui-test/` | Escape-code/TUI test program |
+| `rust/x5-linux/` | proot launcher and Alpine runtime bootstrap |
+| `vendor/` | proot, loader, talloc, libandroid-shmem and licences |
+| `app/src/main/assets/` | Alpine minirootfs tarball |
 | `scripts/` | Toolchain install, Rust cross-build, APK build |
 | `docs/` | Phase reports, research, test matrix, screenshots |
 | `PROGRESS.md` | Live checklist |
@@ -113,6 +120,14 @@ measurements in [`docs/`](docs/).
 | Browser pane | Download to device storage |
 |---|---|
 | ![Browser pane](docs/screenshots/phase4-split-sites.png) | ![Download verified in terminal](docs/screenshots/phase4-download.png) |
+
+| Tools runtime: git | Tools runtime: Python |
+|---|---|
+| ![git clone and commit in X5](docs/screenshots/phase6-git-clone-commit.png) | ![Python script running in X5](docs/screenshots/phase6-python.png) |
+
+| OpenCode harness | nano |
+|---|---|
+| ![OpenCode TUI answering in X5](docs/screenshots/phase6-opencode.png) | ![nano editing a file in X5](docs/screenshots/phase6-nano.png) |
 
 ## Requirements
 
@@ -131,10 +146,13 @@ measurements in [`docs/`](docs/).
 ./scripts/build-apk.sh
 ```
 
-Output: `app/build/outputs/apk/debug/app-debug.apk` (~1.75 MB).
-`build-rust.sh` installs `libx5sh.so`, `libx5core.so`, `libx5fm.so`, and
-`libx5tuitest.so` into `app/src/main/jniLibs/arm64-v8a/`. These are generated
-files and are not committed.
+Output: `app/build/outputs/apk/debug/app-debug.apk` (~6.13 MB; includes the
+3.95 MB Alpine minirootfs asset).
+`build-rust.sh` installs `libx5sh.so`, `libx5core.so`, `libx5fm.so`,
+`libx5linux.so`, `libx5tuitest.so` and the vendored proot runtime libraries
+(`libx5proot.so`, `libx5proot-loader.so`, `libtalloc.so`,
+`libandroid-shmem.so`) into `app/src/main/jniLibs/arm64-v8a/`. These are
+generated files and are not committed.
 
 ### Run
 
@@ -200,6 +218,20 @@ X5_CORE_BIN="$PWD/rust/target/release/x5core" \
 address bar. Downloads go to device `Download/` when storage access is
 granted.
 
+**Tools runtime (proot Alpine)**
+
+- The Alpine rootfs is extracted on first launch to app storage; guest
+  `/root` is the persistent `files/linux-home`.
+- `linux` or `alpine` opens an Alpine shell; `linux -c '...'` runs a
+  script. Common tools (`git`, `nano`, `python3`, `apk`, `curl`, `wget`,
+  `node`, ...) are dispatched automatically from `x5sh`.
+- Install tools on demand: `apk add --no-cache git nano python3`. Install
+  a harness only when needed: `apk add --no-cache nodejs npm`, then
+  `npm install -g opencode-ai`, then remove `nodejs npm` and caches to
+  keep the rootfs small. OpenCode is large in RAM; close it when idle.
+- Shared storage is mounted at `/sdcard` (and its host path) when
+  available; device files also remain accessible from X5's own shell.
+
 ## Measurements
 
 On a Lenovo TB330FU (Android 14, arm64, 8 GB RAM), clean debug builds:
@@ -208,10 +240,15 @@ On a Lenovo TB330FU (Android 14, arm64, 8 GB RAM), clean debug builds:
 |---|---|---|---|
 | 2 — shell only | 1.45 MB | 539 ms | ~39.9 MB |
 | 4 — 2 WebViews | 1.51 MB | 1531 ms | ~106.0 MB |
-| 5 — terminal + file manager | **1.75 MB** | **985 ms** | **~45.5 MB** |
+| 5 — terminal + file manager | 1.75 MB | 985 ms | ~45.5 MB |
+| 6 — terminal + tools runtime | **6.13 MB** | **725 ms** | **~39.0 MB** |
 
-WebView memory dominates when browser panes are open. Numbers and methods per
-phase are in the reports below.
+WebView memory dominates when browser panes are open. Phase 6's ~39 MB
+figure is the app + terminal at a prompt; on-demand tools add their own
+processes (Python ~7 MB PSS; OpenCode ~0.8–1.9 GB while running).
+On-device rootfs is ~70.7 MB with `git nano python3`; ~296 MB with
+OpenCode kept installed. Numbers and methods per phase are in the
+reports below.
 
 ## Documentation
 
@@ -223,13 +260,14 @@ phase are in the reports below.
 | [`docs/phase3-report.md`](docs/phase3-report.md) | Tiling GUI, workspaces, input |
 | [`docs/phase4-report.md`](docs/phase4-report.md) | Browser, tabs, downloads, cookies |
 | [`docs/phase5-report.md`](docs/phase5-report.md) | GUI/TUI file managers, device storage |
+| [`docs/phase6-report.md`](docs/phase6-report.md) | proot Alpine runtime, git, nano, Python, OpenCode |
 | [`docs/test-matrix.md`](docs/test-matrix.md) | Device classes and per-phase checks |
 | [`docs/commands-minimal.md`](docs/commands-minimal.md) | Shell, core command, and `x5` reference |
 
 ## Roadmap
 
-1. **Tools runtime** — proot Alpine userland with `git`, `nano`, Python, and
-   agent CLIs in terminal panes.
+1. **Tools runtime** — done in Phase 6: proot Alpine userland with `git`,
+   `nano`, Python, and OpenCode in terminal panes.
 2. **Backup and sync** — a small git-like delta store for files and task
    state, plus git-based sync between devices.
 3. **AI-ready environment** — agent task state, resume after restart, and
@@ -244,6 +282,10 @@ phase are in the reports below.
 - One file at a time in the file managers; no multi-select or copy progress.
 - No SAF picker; storage is X5 storage plus device storage with all-files
   access.
+- Runtime tools are installed on demand; the default APK has no git, Python,
+  nano or harness until `apk add`/npm is run inside X5. The OpenCode harness
+  is ~209 MB on disk and uses ~0.8–1.9 GB RAM while running; provider login
+  is configured by the user inside X5.
 - Low-end Android 8+ devices are not tested yet.
 
 ## Contributing
@@ -288,8 +330,8 @@ This repository is part of the **PX-VOID** GitHub profile. After recently renami
 
 | Metric | Value |
 |---|---|
-| APK Size | ~1.75 MB (debug build) |
-| Cold Start | ~985 ms (median) |
+| APK Size | ~6.13 MB (debug build, includes 3.95 MB Alpine rootfs asset) |
+| Cold Start | ~725 ms (median) |
 | Architecture | arm64-v8a only |
 | minSdk | 26 (Android 8.0) |
 | Languages | Kotlin, Rust |
@@ -309,7 +351,7 @@ For best search engine indexing:
 ## 📦 Quick Links
 
 - [📖 Full Documentation](docs/)
-- [📊 Phase Reports](docs/phase1-report.md through docs/phase5-report.md)
+- [📊 Phase Reports](docs/phase1-report.md through docs/phase6-report.md)
 - [📋 Execution Plan](plan.md)
 - [📈 Progress Tracker](PROGRESS.md)
 - [🛠️ Build Instructions](scripts/)
@@ -317,4 +359,4 @@ For best search engine indexing:
 
 ---
 
-*Generated and maintained for optimal search discoverability. Last updated: 2026-12-27*
+*Generated and maintained for optimal search discoverability. Last updated: 2026-12-28*

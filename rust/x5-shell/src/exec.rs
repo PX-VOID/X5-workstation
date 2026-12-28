@@ -74,6 +74,11 @@ const CORE_APPLETS: &[&str] = &[
     "wc", "chmod", "true", "false", "sleep", "env",
 ];
 
+const LINUX_TOOLS: &[&str] = &[
+    "git", "nano", "vi", "vim", "python3", "python", "pip3", "pip", "node", "npm", "npx", "apk",
+    "ssh", "scp", "curl", "wget", "tar", "gzip", "zip", "unzip", "make", "gcc", "g++", "cc",
+];
+
 const BUILTINS: &[&str] = &[
     "cd", "pwd", "export", "unset", "exit", "echo", "test", "[", "true", "false", ".", "source",
     "set", "shift", "read", "jobs", "fg", "bg", "wait", ":", "type", "x5",
@@ -539,11 +544,6 @@ impl Shell {
                         libc::close(pipe_fds[1]);
                     }
                 }
-                if i == 0 && self.interactive && self.tty_fd >= 0 {
-                    unsafe {
-                        libc::tcsetpgrp(0, libc::getpgrp());
-                    }
-                }
                 self.interactive = false;
                 self.tty_fd = -1;
                 let st = self.exec_command(stage);
@@ -835,14 +835,39 @@ impl Shell {
             let mut a = vec![fm.clone()];
             a.extend(cmd_args.clone());
             (fm, a)
+        } else if LINUX_TOOLS.contains(&name.as_str())
+            && self.vars.get("X5_LINUX_BIN").map(|v| !v.is_empty()).unwrap_or(false)
+        {
+            let linux = self.vars.get("X5_LINUX_BIN").cloned().unwrap_or_default();
+            let mut a = vec![linux.clone(), name.clone()];
+            a.extend(cmd_args.clone());
+            (linux, a)
+        } else if (name == "linux" || name == "alpine")
+            && self.vars.get("X5_LINUX_BIN").map(|v| !v.is_empty()).unwrap_or(false)
+        {
+            let linux = self.vars.get("X5_LINUX_BIN").cloned().unwrap_or_default();
+            let mut a = vec![linux.clone()];
+            if cmd_args.is_empty() {
+                a.push("--shell".to_string());
+            } else {
+                a.extend(cmd_args.clone());
+            }
+            (linux, a)
         } else if name.contains('/') {
             (name.clone(), args.clone())
         } else {
             match self.find_in_path(&name) {
                 Some(p) => (p, args.clone()),
                 None => {
-                    write_fd(2, &format!("x5sh: {}: not found\n", name));
-                    return 127;
+                    let linux_bin = self.vars.get("X5_LINUX_BIN").cloned().unwrap_or_default();
+                    if !linux_bin.is_empty() {
+                        let mut a = vec![linux_bin.clone(), name.clone()];
+                        a.extend(cmd_args.clone());
+                        (linux_bin, a)
+                    } else {
+                        write_fd(2, &format!("x5sh: {}: not found\n", name));
+                        return 127;
+                    }
                 }
             }
         };
@@ -922,8 +947,12 @@ impl Shell {
             unsafe {
                 reset_signals_for_child();
                 if job_control {
+                    // Only put ourselves in a new process group. The parent
+                    // makes that group the terminal foreground group; calling
+                    // tcsetpgrp(0, ...) here races with the parent and can
+                    // stop the child with SIGTTOU because it is still in the
+                    // background group at that instant.
                     libc::setpgid(0, 0);
-                    libc::tcsetpgrp(0, libc::getpgrp());
                 }
             }
             if let Err(e) = apply_redirects(reds) {

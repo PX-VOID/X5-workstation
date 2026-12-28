@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["x5-proto", "x5-coreutils", "x5-shell", "x5-tui-test", "x5-fs", "x5-fm"]
+members = ["x5-proto", "x5-coreutils", "x5-shell", "x5-tui-test", "x5-fs", "x5-fm", "x5-linux"]
 
 [profile.release]
 opt-level = "s"

@@ -1,6 +1,6 @@
 # X5 Progress Tracker
 
-Updated: 2026-12-27
+Updated: 2026-12-28
 
 ## Overall Project Status
 
@@ -11,7 +11,7 @@ Updated: 2026-12-27
 | 3 | Tiling GUI and input | Done (real arm64 tablet) | `docs/phase3-report.md` |
 | 4 | Browser | **Done** (real arm64 tablet, verified `0.4.0-phase4`) | `docs/phase4-report.md`, `docs/screenshots/phase4-*.png` |
 | 5 | File manager | **Done** (real arm64 tablet, verified `0.5.0-phase5`) | `docs/phase5-report.md`, `docs/screenshots/phase5-*.png` |
-| 6 | Tools runtime | Not started | — |
+| 6 | Tools runtime | **Done** (real arm64 tablet, verified `0.6.0-phase6`) | `docs/phase6-report.md`, `docs/screenshots/phase6-*.png` |
 | 7 | Local backup and device sync | Not started | — |
 | 8 | AI harness and agent optimizations | Not started | — |
 | 9 | Performance and testing | Not started | — |
@@ -91,6 +91,30 @@ Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-
 - [x] Cold start 967/985/997 ms (median **985 ms**); app PSS **43,611 kB** / RSS **150,200 kB**, terminal pair PSS 1,852 kB, 3 processes
 - [x] 11 screenshots `docs/screenshots/phase5-*.png`; `docs/phase5-report.md` written; `plan.md` (M3 + Phase 5 results) and `README.md` updated
 
+## Phase 6 — Tools runtime
+
+- [x] Bundle Alpine 3.20.9 minirootfs asset (`app/src/main/assets/alpine-minirootfs-arm64.tgz`, 3,949,657 B) and extract once to `files/alpine` (`LinuxRuntime.kt`, tar/symlink/mode handling, resolv.conf, ready markers)
+- [x] Vendor Termux proot 5.1.107.106 + loader + `libtalloc.so` + `libandroid-shmem.so` with licences (`vendor/README.md`, `proot-COPYING`, `libtalloc-COPYING`, `libandroid-shmem-COPYING`) and copy to `jniLibs/arm64-v8a/lib*.so`
+- [x] Android 10+ W^X fix: nativeLibraryDir proot + `PROOT_LOADER` + `libtalloc.so` NEEDED normalisation
+- [x] SELinux hardlink fix: `proot -l` + `PROOT_L2S_DIR=rootfs/.l2s` (fixes `apk` terminfo hardlink error)
+- [x] Rust `rust/x5-linux` launcher (`linux`/`alpine` shell, `-c`, direct CMD, `--check`; binds `/dev /proc /sys`, `X5_HOME`, `linux-home:/root`, `X5_STORAGE` + `/sdcard`); canonical cwd mapping fix
+- [x] `x5sh` dispatch for Linux tools + `linux`/`alpine`; job-control `SIGTTOU` race fix; `ShellProcess.kt` runtime env exports; `MainActivity` background extraction
+- [x] Install and verify `git 2.45.4`, `nano 8.0`, `Python 3.12.13` via `apk add --no-cache git nano python3` (`docs/screenshots/phase6-git-*.png`, `phase6-nano.png`, `phase6-python.png`)
+- [x] Harness: installed OpenCode `1.19.6` (standalone musl), removed Claude Code/freebuff/node/npm/duplicate glibc package/caches; TUI starts and responds in a terminal pane (`docs/screenshots/phase6-opencode.png`), login/config inside X5
+- [x] Clean build APK (`6,134,311 bytes`, `0.6.0-phase6`, `versionCode 6`) and install on TB330FU
+- [x] Measurements: cold start 774/697/725 ms (median 725 ms); terminal prompt total PSS ~39.0 MB / RSS ~154.5 MB (3 processes); rootfs ~70.7 MB tools-only, ~296 MB with OpenCode; OpenCode RAM ~0.8–1.9 GB warning documented
+- [x] `docs/phase6-report.md` written; `plan.md` (M4 + Phase 6 results), `README.md`, `PROGRESS.md` updated; Phase 6 committed and pushed
+
+### Phase 6 Device Verification (TB330FU, 2026-12-28)
+
+- [x] Rootfs extracted; `apk add --no-cache git nano python3` installed 44 packages (~68 MiB): git 2.45.4, nano 8.0, Python 3.12.13
+- [x] `git`: HTTPS clone, global config, echo/add/status/commit (`Phase 6 commit from X5`), local bare remote push/pull, branch `x5-test`
+- [x] `nano`: opened `/root/p6-edit.txt`, typed two lines, saved with Ctrl+O + Enter, exited Ctrl+X; 34 B file in `files/linux-home`
+- [x] Python: `python3 p6-python-demo.py` printed Python 3.12.13/aarch64/pi/sum and wrote `p6-out.txt` (verified on host)
+- [x] OpenCode TUI: started from X5 shell, accepted `hi`, answered `Hi! How can I help you today?` using built-in free model; config in `files/linux-home/.config/opencode`
+- [x] Removed heavy/unused downloads: Claude Code (326.7 MB), freebuff (137 MB glibc, failed under gcompat), duplicate glibc opencode (~212 MB), node/npm, npm cache (~100 MB), Bun `/tmp` files (~23 MB)
+- [x] 5 screenshots `docs/screenshots/phase6-*.png`; final clean APK `6,134,311 B`; cold-start and memory measurements recorded
+
 ## Session Log
 
 - **2026-12-27 16:50** — Audited repo, timestamps, code, and TB330FU device state. Found Phase 4 code already implemented and installed (`0.4.0-phase4`), pending hardening, complete device verification, screenshots, measurements, and documentation. Created `PROGRESS.md`.
@@ -103,3 +127,6 @@ Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-
 - **2026-12-27 18:10** — Ran cold-start (median 985 ms) and memory (app PSS 43.6 MB, total PSS ~45.5 MB, 3 processes) benchmarks on a restored 2-pane terminal + fm layout; captured 11 screenshots.
 - **2026-12-27 18:20** — Wrote `docs/phase5-report.md`, updated `plan.md`, `README.md`, and `PROGRESS.md`. Phase 5 done; ready for Phase 6.
 - **2026-12-28 19:35** — Plugged the X5 logo into the APK: generated legacy/round/adaptive launcher icons (mipmap-mdpi..xxxhdpi + anydpi-v26) from `X5 logo.png`, added `android:icon`/`roundIcon` in the manifest, and added the small logo to the in-app top bar. Rebuilt (`1,846,446 B`) and verified on TB330FU.
+- **2026-12-28 19:45** — Implemented Phase 6 runtime: Alpine 3.20.9 asset extraction (`LinuxRuntime.kt`), vendored Termux proot/loader/talloc/libandroid-shmem, `rust/x5-linux` launcher, `x5sh` Linux-tool dispatch. Fixed Android 10+ W^X exec denial with `PROOT_LOADER` + nativeLibraryDir libs, `apk` hardlink failure with link2symlink, cwd alias mismatch, and interactive `SIGTTOU` job-control race.
+- **2026-12-28 20:20** — Installed and verified git 2.45.4 (HTTPS clone/commit/branch/local bare-remote push/pull), nano 8.0 (interactive edit/save), Python 3.12.13 (script output + file write) in X5 terminal panes. Removed Claude Code/freebuff per lightweight requirement; installed OpenCode 1.19.6 standalone musl and removed node/npm/duplicate glibc package/caches; OpenCode TUI answered a prompt using its built-in free model.
+- **2026-12-28 20:55** — Final clean build (`6,134,311 B`, `0.6.0-phase6`); measured cold start (median 725 ms), terminal-prompt memory (~39.0 MB PSS, 3 processes), guest startup and storage; copied 5 screenshots; wrote `docs/phase6-report.md` and updated `plan.md`, `README.md`, `PROGRESS.md`. Phase 6 committed and pushed.

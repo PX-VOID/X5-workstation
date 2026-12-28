@@ -53,7 +53,7 @@ These stay open until Phase 1 research gives data. Do not pick early.
    (git, nano, Python) run in a proot-style Alpine
    Linux userland. Fallback if arm64 proot fails on a real device: bundle
    static ARM64 Linux binaries. Numbers: `docs/research-report.md`.
-   Arm64 proot still needs one check on a real arm64 device before Phase 6.
+   Confirmed on a real arm64 device in Phase 6 (W^X loader + link2symlink).
 2. **Cloud workspace integration.** The user will build it custom in the app
    terminal later. Protocol and services are not chosen.
 3. **Exact resource limits. PROVISIONAL in Phase 1.** Per-agent RSS soft /
@@ -465,7 +465,7 @@ Exit criteria:
 | M1 | 2 | Shell and terminal work (done on real arm64 tablet; see Section 9) |
 | M2 | 3 | Tiling GUI and input work (done on real arm64 tablet; see Section 9) |
 | M3 | 4–5 | Browser and file managers work (Phases 4 and 5 done on real arm64 tablet; see Section 9) |
-| M4 | 6 | git, nano, Python, agent CLIs run |
+| M4 | 6 | git, nano, Python, agent CLIs run (done on real arm64 tablet; see Section 9) |
 | M5 | 7 | Backup and sync work |
 | M6 | 8–9 | Agent resume, tuning, test report |
 | M7 | 10–11 | Own-code editing and snapshot self-heal work |
@@ -693,4 +693,47 @@ Status: complete on the real arm64 tablet (Lenovo TB330FU, Android 14,
   low-end Android 8+ device checks.
 - Next: Phase 6 tools runtime (proot Alpine userland, `git`, `nano`,
   Python, CLIs).
+
+### Phase 6 results (2026-12-28)
+
+Status: complete on the real arm64 tablet (Lenovo TB330FU, Android 14,
+8 GB RAM). Details and evidence: `docs/phase6-report.md`.
+
+- Runtime: Alpine 3.20.9 minirootfs (3,949,657 B asset) extracted once to
+  `files/alpine` by `LinuxRuntime.kt`; `rust/x5-linux` (`libx5linux.so`)
+  launches Termux proot 5.1.107.106 with `-0 -l`, binds `/dev /proc /sys`,
+  `X5_HOME`, `linux-home:/root`, `X5_STORAGE`/`/sdcard`; `x5sh` dispatches
+  Linux tools (`git`, `nano`, `python3`, `apk`, ...) and `linux`/`alpine`.
+- Android 10+ fixes: proot dynamic loader from `nativeLibraryDir` via
+  `PROOT_LOADER`, `libtalloc.so` NEEDED normalisation, link2symlink
+  (`PROOT_L2S_DIR=rootfs/.l2s`) for SELinux, canonical cwd mapping
+  (`/data/user/0` vs `/data/data`), and parent-side foreground pgrp to
+  stop the `SIGTTOU` race in interactive tools.
+- Tools: `apk add --no-cache git nano python3` installed 44 packages
+  (~68 MiB, ~70.7 MB on disk): `git 2.45.4`, `nano 8.0`, Python
+  `3.12.13`. Verified HTTPS clone, commit, branch, bare-remote push/pull;
+  interactive nano edit/save in `/root/p6-edit.txt`; Python script output
+  and file write.
+- Harness: OpenCode `1.19.6` standalone musl binary (installed via npm,
+  then node/npm, duplicate glibc variant and caches removed) starts in a
+  terminal pane, takes input and answered `Hi! How can I help you today?`
+  with its built-in free model. Provider login/config is user-managed
+  inside X5. Claude Code (326.7 MB) and freebuff (137 MB glibc binary
+  failed under gcompat) were removed during trimming.
+- Exit criteria: `git clone`/`git commit` work in X5; Python script runs
+  in X5; harness starts and responds in a terminal pane. Screenshots:
+  `docs/screenshots/phase6-*.png`.
+- Measurements (final clean build, terminal layout): APK **6,134,311
+  bytes** (+4,383,303 B vs Phase 5, mostly the rootfs asset); cold start
+  774/697/725 ms (median **725 ms**); terminal-prompt app PSS **38,113
+  kB**, terminal pair PSS 1,825 kB, total PSS ~**39.0 MB** / RSS ~**154.5
+  MB**, 3 processes. Guest startup: git ~0.01 s, nano ~0.00 s, python3
+  ~0.07 s, opencode --version 1.64 s; python3 process PSS ~7.0 MB.
+  On-device rootfs + home with OpenCode kept ~296 MB (~70.7 MB without
+  OpenCode; OpenCode binary 208.8 MiB); OpenCode is heavy in RAM (~0.8 GB
+  starting, ~1.86 GB after one response) and optional/on-demand.
+- Open: OpenCode RAM/size on low-RAM devices, provider login in X5,
+  W^X loader dependency on future Android policy, low-end Android 8+
+  device checks.
+- Next: Phase 7 local backup and device sync.
 
