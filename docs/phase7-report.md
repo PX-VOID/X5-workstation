@@ -8,9 +8,10 @@ Status: **complete** on the real arm64 tablet (Lenovo TB330FU, Android 14,
 API 34, arm64-v8a, 8 GB RAM). Build: `0.7.0-phase7` (versionCode 8),
 `arm64-v8a` only, `minSdk 26`, `targetSdk 35`.
 
-Release: no new GitHub release was published for this phase; the latest
-public release remains `v0.6.1-phase6`. The optimized local release APK for
-Phase 7 is **5,267,243 B** (5.02 MiB), SHA-256
+Release: published GitHub release
+[`v0.7.0-phase7`](https://github.com/PX-VOID/X5-workstation/releases/tag/v0.7.0-phase7)
+with asset `x5-v0.7.0-phase7-arm64.apk`. The optimized release APK is
+**5,267,243 B** (5.02 MiB), SHA-256
 `714696a3b7572e9220441080965514951d0704c76ef50e2296793ab3079e36f5`.
 
 ## Deliverables

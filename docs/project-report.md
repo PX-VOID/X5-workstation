@@ -2,8 +2,8 @@
 
 Date: 2026-12-29
 Repository: https://github.com/PX-VOID/X5-workstation
-Latest public release: `v0.6.1-phase6` (versionCode 7, versionName `0.6.1-phase6`)
-Current local build: `0.7.0-phase7` (versionCode 8; Phase 7 complete, not published as a release)
+Latest public release: `v0.7.0-phase7` (versionCode 8, versionName `0.7.0-phase7`)
+Current working tree: Phase 8 in progress after the `v0.7.0-phase7` release
 
 This is the comprehensive reference report for X5: what the project is, how
 it works, why the main pieces were built the way they are, how the work was
@@ -58,8 +58,7 @@ X5 is a lightweight, open-source, arm64-v8a Android app that turns a
 restricted Android device into a keyboard-first Linux-style development
 workspace without root, ADB, or Shizuku.
 
-Current working feature set (local build `0.7.0-phase7`; latest public
-release `0.6.1-phase6`):
+Current working feature set (published release `0.7.0-phase7`):
 
 - **Custom native terminal** (`TerminalView`) with a character grid,
   scrollback, ANSI/CSI/OSC parsing, alternate screen, colors, keyboard and
@@ -252,7 +251,7 @@ Other rules that remain active from `plan.md`:
 | SDK | compileSdk 35, targetSdk 35, minSdk 26 |
 | ABI | `arm64-v8a` only |
 | App id | `dev.x5.app` |
-| Version | `versionCode 8`, `versionName "0.7.0-phase7"` (latest public release remains `0.6.1-phase6`, versionCode 7) |
+| Version | `versionCode 8`, `versionName "0.7.0-phase7"` (published release `v0.7.0-phase7`) |
 | Native build | `scripts/build-rust.sh` builds arm64 binaries and copies them and vendored libs into `app/src/main/jniLibs/arm64-v8a/` with `lib*.so` names |
 | Debug APK | `scripts/build-apk.sh` → `app/build/outputs/apk/debug/app-debug.apk` |
 | Release APK | `scripts/build-release.sh` → `app/build/outputs/apk/release/app-release.apk` (R8 minify + shrink resources, signed with `~/.android/debug.keystore` if present) |
@@ -765,8 +764,8 @@ Starting from the clean `project-report.md` baseline commit `c6a767c`:
   wrote `docs/phase7-report.md` and updated `README.md`, `PROGRESS.md`,
   `plan.md`, `docs/project-report.md`, `docs/test-matrix.md`,
   `docs/commands-minimal.md`.
-- **Release status:** committed and pushed to `origin/main`; no new GitHub
-  release published, so `v0.6.1-phase6` remains the latest public release.
+- **Release status:** committed and pushed to `origin/main`; GitHub release
+  `v0.7.0-phase7` published with asset `x5-v0.7.0-phase7-arm64.apk`.
 
 ### 7.4 Evidence and honesty notes
 
@@ -799,13 +798,17 @@ Starting from the clean `project-report.md` baseline commit `c6a767c`:
 | `8f6d319` | 2026-12-28 | Phase 6: proot Alpine tools runtime (git, nano, Python, OpenCode) |
 | `3b79a47` (tag `v0.6.1-phase6`) | 2026-12-28 | Phase 6.1: force dark UI, optimize release APK (5.01 MB), publish release |
 | `c6a767c` | 2026-12-28 | Add comprehensive `docs/project-report.md` and cross-links to all markdown docs |
+| `6c9450f` (tag `v0.7.0-phase7`) | 2026-12-29 | Phase 7: local versioned backup and git device sync; publish release |
 
 GitHub releases:
 
 - `v0.5.0-phase5` — earlier release with `app-debug.apk` 1,751,008 B.
-- `v0.6.1-phase6` — latest release; `x5-v0.6.1-phase6-arm64.apk`
+- `v0.6.1-phase6` — `x5-v0.6.1-phase6-arm64.apk`
   5,011,697 B, SHA-256
   `37a32e30aee6ba43988076d26c03eaa02d64dac93a5743951022fd59f8176a68`.
+- `v0.7.0-phase7` — latest release; `x5-v0.7.0-phase7-arm64.apk`
+  5,267,243 B, SHA-256
+  `714696a3b7572e9220441080965514951d0704c76ef50e2296793ab3079e36f5`.
 
 ### Phase 1 — Foundations and research (2026-12-27)
 
@@ -995,7 +998,8 @@ GitHub releases:
   `714696a3b7572e9220441080965514951d0704c76ef50e2296793ab3079e36f5`);
   `classes.dex` 165,876 B raw / 82,309 B deflated; `libx5backup.so`
   248,579 B deflated; cold start terminal-only 425/404/406 ms (median
-  406 ms); PSS 27,432 kB at terminal prompt. No new GitHub release.
+  406 ms); PSS 27,432 kB at terminal prompt. Published GitHub release
+  `v0.7.0-phase7`.
 
 ---
 
@@ -1620,20 +1624,14 @@ In `docs/screenshots/`:
 
 | Field | Value |
 |---|---|
-| Tag / release | `v0.6.1-phase6` |
-| Release URL | https://github.com/PX-VOID/X5-workstation/releases/tag/v0.6.1-phase6 |
-| Asset | `x5-v0.6.1-phase6-arm64.apk` |
-| Size | 5,011,697 bytes (4.78 MiB) |
-| SHA-256 | `37a32e30aee6ba43988076d26c03eaa02d64dac93a5743951022fd59f8176a68` |
-| Version | versionCode 7, versionName `0.6.1-phase6` |
+| Tag / release | `v0.7.0-phase7` |
+| Release URL | https://github.com/PX-VOID/X5-workstation/releases/tag/v0.7.0-phase7 |
+| Asset | `x5-v0.7.0-phase7-arm64.apk` |
+| Size | 5,267,243 bytes (5.02 MiB) |
+| SHA-256 | `714696a3b7572e9220441080965514951d0704c76ef50e2296793ab3079e36f5` |
+| Version | versionCode 8, versionName `0.7.0-phase7` |
 | Requirements | Android 8.0+ (API 26), arm64-v8a only |
 | Signing | Local Android debug key (sideloading; private release key pending decision) |
-
-Phase 7 (`0.7.0-phase7`, versionCode 8) is complete and committed locally/
-pushed, but **no new GitHub release was published**; the latest public
-release remains `v0.6.1-phase6` above. Local Phase 7 release APK:
-5,267,243 B, SHA-256
-`714696a3b7572e9220441080965514951d0704c76ef50e2296793ab3079e36f5`.
 
 ### 16.4 Key environment/commands
 

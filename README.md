@@ -63,7 +63,7 @@ workspace:
 | 4 | Browser pane | ✅ Done |
 | 5 | File manager (GUI + TUI + device storage) | ✅ Done · `0.5.0-phase5` |
 | 6 | Tools runtime (`git`, `nano`, Python, agent CLIs) | ✅ Done · `0.6.1-phase6` (release) |
-| 7 | Local backup and device sync | ✅ Done · `0.7.0-phase7` |
+| 7 | Local backup and device sync | ✅ Done · `0.7.0-phase7` (release) |
 | 8 | AI harness and agent optimizations | ⏳ Next |
 | 9 | Performance and testing | Planned |
 | 10 | Full in-app customization | Planned |

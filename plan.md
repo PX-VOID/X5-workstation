@@ -826,8 +826,8 @@ Status: complete on the real arm64 tablet (Lenovo TB330FU, Android 14,
   `714696a3b7572e9220441080965514951d0704c76ef50e2296793ab3079e36f5`,
   +255,546 B mostly `libx5backup.so`); `classes.dex` 165,876 B raw /
   82,309 B deflated; cold start 425/404/406 ms (median **406 ms**); PSS
-  **27,432 kB** at terminal prompt. No new GitHub release published;
-  `v0.6.1-phase6` remains latest.
+  **27,432 kB** at terminal prompt. Published GitHub release
+  `v0.7.0-phase7` with asset `x5-v0.7.0-phase7-arm64.apk`.
 - Open: `x5sh` arrow-key history line editing (history is captured/seeded),
   chunk garbage collection/retention policy, manual resolution for non-config
   merge conflicts, graphical snapshot picker, `X5_BACKUP_DIR` alternate
