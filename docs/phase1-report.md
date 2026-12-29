@@ -16,7 +16,7 @@ checks stay open.
 | Running terminal prototype that shows a prompt | Done: custom `TerminalView` draws a character grid, cursor and input; it runs the Rust `x5-proto` process. Screenshot: `docs/screenshots/terminal-prototype.png`. |
 | Test matrix of restricted Android 8+ devices | Done: `docs/test-matrix.md`. Physical devices still needed.
 
-See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans. |
+See also the comprehensive [X5 project report](project-report.md) for full architecture, phase history, measurements, and future plans. |
 | First command set | Done: `docs/commands-minimal.md`. |
 | Memory and CPU limits for agents | Done (provisional): recorded in `plan.md` and `docs/research-report.md`. |
 

@@ -57,6 +57,37 @@ fn read_line() -> ReadResult {
     ReadResult::Line(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+fn append_history(shell: &Shell, line: &str) {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    let path = if let Some(p) = shell.vars.get("X5_HISTORY_FILE") {
+        if p.is_empty() {
+            return;
+        }
+        std::path::PathBuf::from(p)
+    } else {
+        let home = match shell.vars.get("HOME") {
+            Some(h) if !h.is_empty() => h.clone(),
+            _ => return,
+        };
+        std::path::Path::new(&home).join(format!(".x5_history_{}", shell.shell_pid))
+    };
+    let mut text = String::new();
+    if let Ok(old) = std::fs::read_to_string(&path) {
+        let lines: Vec<&str> = old.lines().collect();
+        let start = lines.len().saturating_sub(199);
+        for l in &lines[start..] {
+            text.push_str(l);
+            text.push('\n');
+        }
+    }
+    text.push_str(trimmed);
+    text.push('\n');
+    let _ = std::fs::write(&path, text);
+}
+
 fn interactive_loop(mut shell: Shell) -> i32 {
     shell.setup_interactive_tty();
     shell.reap_and_prompt_jobs();
@@ -90,6 +121,7 @@ fn interactive_loop(mut shell: Shell) -> i32 {
                         write_fd(1, "$ ");
                     }
                     Ok(cmd) => {
+                        append_history(&shell, &buf);
                         buf.clear();
                         shell.reap_jobs_now();
                         let st = shell.exec_command(&cmd);

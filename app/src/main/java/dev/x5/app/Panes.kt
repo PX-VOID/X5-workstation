@@ -29,6 +29,7 @@ class TerminalPane(
     initialDir: String? = null
 ) : Pane("terminal") {
     val terminalView = TerminalView(context)
+    private val initialDir: String? = initialDir
     private val process = ShellProcess(context, ctlPort, ctlToken, initialDir)
     override val view: View get() = terminalView
 
@@ -69,6 +70,14 @@ class TerminalPane(
     override fun showSoftKeyboard() {
         terminalView.showKeyboard()
     }
+
+    override fun statePath(): String? = process.currentCwd() ?: initialDir
+
+    fun currentCwd(): String? = process.currentCwd() ?: initialDir
+
+    fun historyLines(max: Int = 200): List<String> = process.historyLines(max)
+
+    fun seedHistory(lines: List<String>) = process.seedHistory(lines)
 
     override fun displayName(): String =
         if (cols > 0 && rows > 0) "term ${cols}x${rows}" else "term"

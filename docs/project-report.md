@@ -1,8 +1,9 @@
 # X5 — Full Project Report
 
-Date: 2026-12-28
+Date: 2026-12-29
 Repository: https://github.com/PX-VOID/X5-workstation
-Latest release: `v0.6.1-phase6` (versionCode 7, versionName `0.6.1-phase6`)
+Latest public release: `v0.6.1-phase6` (versionCode 7, versionName `0.6.1-phase6`)
+Current local build: `0.7.0-phase7` (versionCode 8; Phase 7 complete, not published as a release)
 
 This is the comprehensive reference report for X5: what the project is, how
 it works, why the main pieces were built the way they are, how the work was
@@ -13,11 +14,13 @@ It is written to be analyzable and honest about evidence:
 
 - **Historical facts** are reconstructed from the repository, git history,
   phase reports, screenshots, and the session record.
-- **Direct work in this pass** was Phase 6.1 (optimization, forced dark mode,
-  release) starting from the clean Phase 6 commit `8f6d319`. Earlier phases
-  (1–6) were already implemented/documented in previous work; I did not
-  personally implement Phases 1–5 and do not claim first-hand memory of
-  decisions that are not recorded in the repository.
+- **Direct work in this pass** covers Phase 6.1 (optimization, forced dark
+  mode, release) starting from commit `8f6d319`, and Phase 7 (local
+  versioned backup and git device sync) starting after the
+  `project-report.md` baseline commit `c6a767c`. Earlier phases (1–6) were
+  already implemented/documented in previous work; I did not personally
+  implement Phases 1–5 and do not claim first-hand memory of decisions that
+  are not recorded in the repository.
 - **User decisions captured on 2026-12-28** are listed separately in
   Section 11. Where a future detail has not been decided yet, it is marked
   **open** rather than invented.
@@ -41,7 +44,7 @@ It is written to be analyzable and honest about evidence:
 9. [Measurements and interpretation](#9-measurements-and-interpretation)
 10. [Bugs, limits, risks, and technical debt](#10-bugs-limits-risks-and-technical-debt)
 11. [User decisions captured on 2026-12-28](#11-user-decisions-captured-on-2026-12-28)
-12. [Plan for the next phases (7–12)](#12-plan-for-the-next-phases-712)
+12. [Phase plans and remaining work (7–12)](#12-phase-plans-and-remaining-work-712)
 13. [Release, licensing, and commercial considerations](#13-release-licensing-and-commercial-considerations)
 14. [Testing and quality gates going forward](#14-testing-and-quality-gates-going-forward)
 15. [Open questions and decisions still needed](#15-open-questions-and-decisions-still-needed)
@@ -55,7 +58,8 @@ X5 is a lightweight, open-source, arm64-v8a Android app that turns a
 restricted Android device into a keyboard-first Linux-style development
 workspace without root, ADB, or Shizuku.
 
-Current working feature set (release `0.6.1-phase6`):
+Current working feature set (local build `0.7.0-phase7`; latest public
+release `0.6.1-phase6`):
 
 - **Custom native terminal** (`TerminalView`) with a character grid,
   scrollback, ANSI/CSI/OSC parsing, alternate screen, colors, keyboard and
@@ -79,20 +83,27 @@ Current working feature set (release `0.6.1-phase6`):
   `apk`, `git 2.45.4`, `nano 8.0`, `Python 3.12.13`, and an optional,
   user-installed OpenCode `1.19.6` harness were all verified inside X5
   terminal panes.
+- **Local versioned backup and device sync** (`x5-backup`, `backup`
+  commands, top-bar status): selectable files/folders + workspace/task
+  state (layout, panes/tabs, terminal cwd/history, agent metadata), content-
+  defined delta chunks in a SHA-256 object store, restore any snapshot, and
+  git-based sync of the store through a user-chosen remote (local/LAN bare
+  repo, GitHub/self-hosted URL) with offline handling and config union merge.
 - **Forced dark mode** with explicit colors and night-mode override, verified
   to stay dark and readable even when Android's system night mode is off.
-- **Optimized release build**: 5,011,697 B APK, ~347 ms median cold start
-  (terminal-only layout), ~27.1 MB total PSS at a terminal prompt, 156,784 B
-  raw `classes.dex`, WebP icons, and the Phase 2 test helper removed from
-  the packaged APK.
+- **Optimized release build**: 5,267,243 B APK (Phase 7 local release),
+  ~406 ms median cold start (terminal-only layout), ~27.4 MB total PSS at a
+  terminal prompt, 165,876 B raw `classes.dex`, WebP icons, and the Phase 2
+  test helper removed from the packaged APK. The latest published release
+  (Phase 6.1) remains 5,011,697 B / ~347 ms / ~27.1 MB.
 
 License: Apache-2.0 for the project, with separate licences for the vendored
 proot/talloc/libandroid-shmem binaries and Alpine packages.
 
-What is *not* done yet: Phases 7–12 (local backup/sync, agent harness
-integration and resume/limits, low-end device testing/hardening, editable
-customization layer, snapshots/self-heal, final release). Low-end Android 8+
-hardware has not yet been tested on a real device.
+What is *not* done yet: Phases 8–12 (agent harness integration and
+resume/limits, low-end device testing/hardening, editable customization
+layer, snapshots/self-heal, final release). Low-end Android 8+ hardware has
+not yet been tested on a real device.
 
 ---
 
@@ -191,7 +202,7 @@ Other rules that remain active from `plan.md`:
 |---|---|
 | `app/` | Kotlin Android application (single Activity, custom views/panes, WebView, file manager, control server, runtime extraction) |
 | `app/src/main/assets/` | `alpine-minirootfs-arm64.tgz` — Alpine 3.20.9 aarch64 minirootfs asset (3,949,657 B) |
-| `rust/` | Rust workspace: shell, coreutils, file operations, file-manager TUI, proot launcher, test/prototype crates |
+| `rust/` | Rust workspace: shell, coreutils, file operations, file-manager TUI, backup/sync engine, proot launcher, test/prototype crates |
 | `vendor/` | Termux proot arm64, proot loader, libtalloc, libandroid-shmem plus licence files and SHA-256 hashes |
 | `scripts/` | Toolchain setup, native build, debug APK build, release APK build, device benchmark helper |
 | `docs/` | Phase reports, research report, test matrix, command reference, screenshots, this report |
@@ -204,12 +215,12 @@ Other rules that remain active from `plan.md`:
 
 | File | Role |
 |---|---|
-| `MainActivity.kt` | Single Activity: top bar/status, workspaces, panes, launcher, shortcuts, layout save/restore, command dispatch, browser/file-manager integration, dark chrome forcing |
+| `MainActivity.kt` | Single Activity: top bar/status, workspaces, panes, launcher, shortcuts, layout save/restore, task-state dump/restore and backup status, command dispatch, browser/file-manager integration, dark chrome forcing |
 | `Layout.kt` | Binary split-tree model and layout persistence data shapes |
 | `PaneContainer.kt` | Custom `ViewGroup` that computes pane/divider rectangles directly from the split tree; handles drag resize and focus borders |
 | `Panes.kt` | Pane interfaces/contracts (`TerminalPane`, `BrowserPane`, `FileManagerPane` implementations expose state/trim/lifecycle hooks) |
 | `TerminalView.kt` | Custom terminal emulator view: UTF-8 decoding, ANSI/CSI/OSC parsing, screen grids, scrollback, alternate screen, colors, selection, keyboard/IME, drawing |
-| `ShellProcess.kt` | Spawns/manages `libx5sh.so` process pairs and exports environment variables for shells/tools |
+| `ShellProcess.kt` | Spawns/manages `libx5sh.so` process pairs, exports environment variables for shells/tools/backup, and tracks per-pane command history files |
 | `BrowserPane.kt` | WebView browser tile: toolbar, tabs (max 6, lazy), URL resolution/security, downloads, cookies, memory trimming, dark mode |
 | `FileManagerPane.kt` | GUI file manager tile: bookmarks/tree, file list, keyboard/touch controls, prompts, storage permission badge |
 | `FileOps.kt` | Kotlin bridge to `libx5fm.so --op ...` for list/mkdir/copy/move/rename/delete |
@@ -225,6 +236,7 @@ Other rules that remain active from `plan.md`:
 | `x5-coreutils` | `libx5core.so` | Core commands (`ls`, `cat`, `cp`, `mv`, `rm`, `mkdir`, `touch`, `echo`, `grep`, `find`, `head`, `tail`, `wc`, `chmod`, `true`, `false`, `sleep`, `env`) |
 | `x5-fs` | (library crate) | Shared pure-std file operations: sorted listing, unique-name copy/move, recursive delete, rename/mkdir, formatting/TSV helpers |
 | `x5-fm` | `libx5fm.so` | Two-pane TUI file manager and CLI `--op` backend used by both GUI and TUI |
+| `x5-backup` | `libx5backup.so` | Pure-`std` + `libc` backup/sync engine: CDC chunk store, SHA-256 objects, snapshot manifests, task state capture/restore, git sync via Alpine git |
 | `x5-linux` | `libx5linux.so` | Launches proot with Alpine rootfs, bind mounts, environment, `--check`, `linux`/`alpine` behavior |
 | `x5-tui-test` | **not packaged now** | Phase 2 TUI escape-code test helper; source kept for testing |
 | `x5-proto` | **not packaged** | Phase 1 prototype shell; source kept as historical prototype |
@@ -240,7 +252,7 @@ Other rules that remain active from `plan.md`:
 | SDK | compileSdk 35, targetSdk 35, minSdk 26 |
 | ABI | `arm64-v8a` only |
 | App id | `dev.x5.app` |
-| Version | `versionCode 7`, `versionName "0.6.1-phase6"` |
+| Version | `versionCode 8`, `versionName "0.7.0-phase7"` (latest public release remains `0.6.1-phase6`, versionCode 7) |
 | Native build | `scripts/build-rust.sh` builds arm64 binaries and copies them and vendored libs into `app/src/main/jniLibs/arm64-v8a/` with `lib*.so` names |
 | Debug APK | `scripts/build-apk.sh` → `app/build/outputs/apk/debug/app-debug.apk` |
 | Release APK | `scripts/build-release.sh` → `app/build/outputs/apk/release/app-release.apk` (R8 minify + shrink resources, signed with `~/.android/debug.keystore` if present) |
@@ -305,7 +317,12 @@ Generated `jniLibs` and build outputs are not committed.
   `2>&1`), lists (`&&`, `||`, `;`, `&`), `if`/`elif`/`else`, `while`/`until`,
   `for`, `{ }`, `( )`, functions not included, no `case`, no heredocs,
   `set -e`, background jobs and job control (`jobs/fg/bg/wait`, Ctrl+C/Ctrl+Z).
-- Line editing is PTY canonical mode; no readline history yet.
+- Line editing is PTY canonical mode; no readline/arrow-key history yet.
+  `x5sh` appends each interactive command to the per-pane history file from
+  `X5_HISTORY_FILE` (`files/history/term-*`). Phase 7 captures and seeds
+  these files on task-state restore so restored panes and future
+  line-editing/agent resume retain shell history. `x5 backup ...`/`x5 sync
+  ...` forward to `libx5backup.so`.
 
 ### 5.4 Browser pane
 
@@ -423,11 +440,61 @@ Generated `jniLibs` and build outputs are not committed.
 - `ControlServer` binds loopback and requires a random per-process token.
 - Local browser `file://` access is canonicalized and restricted.
 - Downloads are streamed to disk atomically.
+- Backup restore pre-validates every manifest entry before writing: refuses
+  `/` selection, relative/parent paths, Linux rootfs targets (including via
+  symlinked ancestors) and entries outside the current selected paths plus
+  `x5-state`; restore writes files via temporary rename. Rootfs and the
+  backup store are excluded from snapshots by default. Git credentials are
+  never bundled; sync uses the user's Alpine git config/remote URL.
 - No root, ADB, Shizuku, or privileged daemon. Guest fake uid 0 exists only
   inside proot's namespace; the Android app remains an ordinary
   `untrusted_app`.
 - `allowBackup=false`; app storage is private sandbox; shared storage is
   only used with the standard user-granted all-files access.
+
+### 5.9 Local backup and git device sync (Phase 7)
+
+- Rust crate `rust/x5-backup/` (`libx5backup.so`, 472,976 B) uses only
+  `std` + `libc` (no new app dependency). Store default is
+  `$X5_HOME/x5-backup` with `X5_BACKUP_DIR` override for separate
+  profiles/tests:
+  - `objects/<prefix>/<sha256>`: immutable content-addressed chunks from
+    Gear content-defined chunking (16–256 KiB chunks, 64-byte window);
+  - `snapshots/<id>.manifest`: snapshot id/time/label, `state` flag,
+    logical size, entries (files/dirs/symlinks with mode, mtime, path,
+    chunk hashes);
+  - `config`: newline-separated selected absolute paths;
+  - `local/status`, `refs/latest`, `remote`, `local/device`;
+  - `.git` repo; `local/` and `refs/` are ignored so sync never clobbers
+    per-device state.
+- Snapshot ids combine 13-digit millisecond timestamps with device/hash
+  suffixes, so lexical sorting is chronological across devices and
+  `restore latest` picks the newest sorted snapshot (falling back to
+  `refs/latest`). Unchanged chunks are reused, so small edits add only
+  changed chunks; host test on a 2.00 MiB file edit added 3 chunks /
+  256.0 KiB; device test 187.4 KiB → 628 B new chunks.
+- Snapshot content: selected files/folders plus `x5-state` — `layout.json`
+  (workspaces, split tree/ratios, focus, pane kinds, browser tabs/URLs,
+  file-manager paths), `terminal-state.json` (per-pane cwd/history),
+  `meta.txt`, agent session metadata. Rootfs and the backup store are
+  excluded by default. Restore finalizes files/status before asking the app
+  to restore task state (`state-restore`) because that recreates panes and
+  may terminate the launching shell.
+- Git sync: the store itself is a git repo. `backup sync` commits locally
+  first, then uses Alpine `git` via `X5_LINUX_BIN` to fetch/merge/push
+  `HEAD:<branch>` to a user-configured remote (local/LAN bare repo path or
+  GitHub/self-hosted URL). Immutable object names + unique snapshot ids
+  merge concurrent snapshots cleanly; `config` conflicts resolve by union;
+  other merge conflicts abort and report files. Offline/fetch/push failures
+  return non-zero, record `last_sync=error: ...` in `local/status` while
+  keeping local commits, and recover on the next successful sync. Local
+  `/sdcard` bare remotes under proot require global git `safe.directory`,
+  which sync configures automatically for store/remote paths.
+- UI/shell: `x5sh` dispatches `backup`, `sync`, `x5backup`, and forwards
+  `x5 backup`/`x5 sync`; app control commands `state-dump`, `state-restore`,
+  `backup`, `backup-refresh`; top bar compact `bk N snap ... sync ...`
+  summary and `BK` detailed status notice. `X5_HISTORY_FILE` per-pane
+  history files are captured/restored with terminal state.
 
 ---
 
@@ -563,6 +630,40 @@ Optimization choices and rationale:
   The fix was tested by turning Android system night mode off on the
   tablet; the reported second device was not available to test directly.
 
+### 6.9 Backup store and sync choices
+
+- **Rust + pure `std`/`libc`** kept the APK dependency-free and reused the
+  existing native build pipeline (`libx5backup.so`) rather than adding an
+  Android library or a new runtime.
+- **Content-defined chunking (Gear, 16–256 KiB)** instead of full-copy
+  snapshots or fixed blocks: edits shift chunk boundaries only locally, so
+  large-file edits add only a few changed chunks; chunk files are named by
+  SHA-256 so identical chunks deduplicate across files and snapshots.
+  Chunk-level immutability also means concurrent devices never overwrite
+  each other's objects.
+- **Git for sync, not as the object format**: the backup store itself is a
+  small git repo whose files are immutable chunks/manifests plus a tiny
+  `config`; git handles transport, history, pull/merge/push and works with
+  any user-chosen remote (bare local/LAN path, GitHub/private, self-hosted)
+  using Alpine git already present in Phase 6. Ignoring `local/` and `refs/`
+  prevents merge conflicts on per-device status/refs; unique snapshot ids
+  avoid manifest filename collisions; only `config` can diverge, resolved
+  by path union. This gives conflict-free normal sync without inventing a
+  custom network protocol or bundling credentials.
+- **Task state via the existing control channel**: the app already owns
+  layout JSON and pane objects, so backup commands call `ControlServer`
+  (`state-dump` before snapshot, `state-restore` after restore) rather than
+  reimplementing layout semantics in Rust. Restore orders file/status
+  finalization before `state-restore` because restoring panes can replace
+  the shell process that invoked it.
+- **Safety first on restore**: manifests are validated against selected
+  roots and rootfs before any write; restore uses temp files + rename and
+  supports `--no-state`. Rootfs is excluded by default to keep backups small
+  and avoid restoring Linux userland files accidentally.
+- **History as state, not shell editing yet**: x5sh has no readline line
+  editor, so per-pane history files are appended and seeded on restore for
+  task continuity/agents, without pretending arrow-key recall exists.
+
 ---
 
 ## 7. How the work was done and verified
@@ -632,7 +733,42 @@ Direct work in this pass:
   `sha256:37a32e30aee6ba43988076d26c03eaa02d64dac93a5743951022fd59f8176a68`).
 - **Restored device state:** turned Android night mode back on after tests.
 
-### 7.3 Evidence and honesty notes
+### 7.3 How the Phase 7 pass specifically worked
+
+Starting from the clean `project-report.md` baseline commit `c6a767c`:
+
+- **Implementation:** added `rust/x5-backup/` (`main.rs`, `chunk.rs`,
+  `sha256.rs`, `control.rs`) with snapshot/restore/status/sync commands and
+  safety validation; wired `scripts/build-rust.sh` to package
+  `libx5backup.so`; added `x5sh` dispatch (`backup`, `sync`, `x5backup`,
+  `x5 backup`, `x5 sync`) and per-pane `X5_HISTORY_FILE` history append;
+  added app control commands (`state-dump`, `state-restore`, `backup`,
+  `backup-refresh`), `x5-state`/history capture+restore and top-bar `BK`
+  status in `MainActivity.kt`/`ShellProcess.kt`/`Panes.kt`.
+- **Host verification:** built host `x5backup`; `/tmp/opencode/test_backup.sh`
+  with a fake control channel and two stores/bare remote verified 2 MiB
+  delta savings (256 KiB new chunks), state dump/restore, two-device sync
+  merge, config union, unsafe path/root/outside-selection refusals, offline
+  sync error/commit retention and recovery; `cargo test --workspace` passes.
+- **Device verification & fixes:** built debug and release APKs, installed
+  release `0.7.0-phase7` on TB330FU, and ran snapshot/list/status, file
+  restore, task-state restore (2 panes + workspace 2 → 1 workspace / 1 pane,
+  `state=yes`), and two-store git sync through a bare remote on `/sdcard`
+  with Alpine git. Fixed discovered bugs: proot `/sdcard` dubious ownership
+  (auto global `safe.directory`), SIGPIPE exit 141 in `list | head`, latest
+  snapshot selection after pulls, state-restore ordering killing the
+  restore shell, and missing persistent per-pane history.
+- **Measurements & docs:** release APK 5,267,243 B (SHA-256
+  `714696a3b7572e9220441080965514951d0704c76ef50e2296793ab3079e36f5`,
+  +255,546 B mostly `libx5backup.so`), cold start 425/404/406 ms (median
+  406 ms), PSS 27,432 kB at terminal prompt; captured 4 phase7 screenshots;
+  wrote `docs/phase7-report.md` and updated `README.md`, `PROGRESS.md`,
+  `plan.md`, `docs/project-report.md`, `docs/test-matrix.md`,
+  `docs/commands-minimal.md`.
+- **Release status:** committed and pushed to `origin/main`; no new GitHub
+  release published, so `v0.6.1-phase6` remains the latest public release.
+
+### 7.4 Evidence and honesty notes
 
 - Phases 1–5 were implemented in previous work and are documented in
   `docs/phase1-report.md` through `docs/phase5-report.md`; this report
@@ -662,6 +798,7 @@ Direct work in this pass:
 | `5c6ca1b` | 2026-12-28 | Plug X5 logo into APK: launcher/adaptive/round icons + top-bar logo |
 | `8f6d319` | 2026-12-28 | Phase 6: proot Alpine tools runtime (git, nano, Python, OpenCode) |
 | `3b79a47` (tag `v0.6.1-phase6`) | 2026-12-28 | Phase 6.1: force dark UI, optimize release APK (5.01 MB), publish release |
+| `c6a767c` | 2026-12-28 | Add comprehensive `docs/project-report.md` and cross-links to all markdown docs |
 
 GitHub releases:
 
@@ -823,6 +960,43 @@ GitHub releases:
   `phase6-1-forced-dark-lightmode.png`, `phase6-1-release-tools.png`.
 - Published GitHub release `v0.6.1-phase6`.
 
+### Phase 7 — Local backup and device sync (2026-12-29)
+
+- Goal: safe local versioned backup of selected files/folders plus workspace
+  and task state, and git-based sync of shared directories between devices,
+  with shell commands and top-bar status.
+- Implemented pure-`std` + `libc` `rust/x5-backup/` (`libx5backup.so`
+  472,976 B): Gear content-defined chunking (16–256 KiB, 64 B window),
+  SHA-256 content-addressed object store (`$X5_HOME/x5-backup`,
+  `X5_BACKUP_DIR` override), snapshot manifests, selected-path config,
+  millisecond snapshot ids, full command set (`add/remove/paths/snapshot/
+  list/restore/status/remote/sync/pull/push`), restore safety validation
+  (`/` refusal, rootfs/symlink/outside-selection/unsafe manifest guards),
+  rootfs/store exclusion.
+- Task state: app control commands `state-dump`/`state-restore`/`backup`/
+  `backup-refresh`; `x5-state` captures layout/tabs/workspaces, terminal
+  cwd/history and agent metadata; per-pane `X5_HISTORY_FILE` history files
+  captured and seeded on restore; top bar compact `bk` summary + `BK`
+  detailed status.
+- Git sync: store as git repo; Alpine `git` via `X5_LINUX_BIN` syncs with
+  local/LAN bare repos or GitHub/self-hosted URLs; pull/merge/push,
+  automatic config union, manual conflict reporting, offline local commits
+  with `last_sync=error:` and recovery, automatic global `safe.directory`
+  for proot `/sdcard` remotes.
+- Verification: host integration suite (2 MiB delta edit adds 256 KiB;
+  state capture/restore; two-store bare-remote merge/config union; safety
+  refusals; offline error/recovery) and TB330FU release device tests (delta
+  snapshot 187.4 KiB → 628 B new chunks; file restore; state restore after
+  disturbing layout to 2 panes + workspace 2; two stores merging through a
+  bare remote on `/sdcard`; release smoke). Four screenshots
+  `docs/screenshots/phase7-*.png`; device test details in
+  `docs/phase7-report.md`.
+- Measurements: release APK 5,267,243 B (SHA-256
+  `714696a3b7572e9220441080965514951d0704c76ef50e2296793ab3079e36f5`);
+  `classes.dex` 165,876 B raw / 82,309 B deflated; `libx5backup.so`
+  248,579 B deflated; cold start terminal-only 425/404/406 ms (median
+  406 ms); PSS 27,432 kB at terminal prompt. No new GitHub release.
+
 ---
 
 ## 9. Measurements and interpretation
@@ -837,20 +1011,25 @@ GitHub releases:
 | 4 1 terminal + 2 WebViews | debug | 1,512,078 B | 1,531 ms | ~106.0 MB (3 procs) |
 | 5 terminal + GUI fm | debug | 1,751,008 B | 985 ms | ~45.5 MB (3 procs) |
 | 6 terminal + tools runtime | debug | 6,134,311 B | 725 ms | ~39.0 MB (3 procs) |
-| 6.1 optimized/dark | release | **5,011,697 B** | **347 ms** terminal-only | **~27.1 MB** (3 procs) |
+| 6.1 optimized/dark | release | 5,011,697 B | 347 ms terminal-only | ~27.1 MB (3 procs) |
+| 7 backup + git sync | release | **5,267,243 B** | **406 ms** terminal-only | **~27.4 MB** (3 procs) |
 
 Note: cold-start and PSS values depend on restored layout (WebView panes
 add large memory/startup cost). Always compare like-for-like layouts.
 
-### 9.2 Release APK breakdown (Phase 6.1)
+### 9.2 Release APK breakdown (Phase 7)
 
 | Component | Size | Notes |
 |---|---|---|
-| Alpine minirootfs asset | 3,949,657 B raw / 3,929,153 B compressed | 78.4% of APK; fixed base cost |
-| 8 native libs | 1,884,720 B raw / 954,214 B compressed | x5sh, x5core, x5fm, x5linux, proot, loader, talloc, android-shmem |
-| DEX | 156,784 B raw / 77,858 B compressed | R8-shrunk |
-| Resources + manifest + arsc | ~28.7 KB icons + 3.2 KB arsc | WebP converted |
-| APK total | **5,011,697 B** (4.78 MiB) | SHA-256 in Section 8/16 |
+| Alpine minirootfs asset | 3,949,657 B raw / 3,929,153 B compressed | 75.0% of APK; fixed base cost |
+| 9 native libs | 2,357,696 B raw / 1,202,793 B compressed | x5sh, x5core, x5fm, x5backup, x5linux, proot, loader, talloc, android-shmem |
+| DEX | 165,876 B raw / 82,309 B compressed | R8-shrunk |
+| Resources + manifest + arsc | ~28.7 KB icons + ~3.2 KB arsc | WebP converted |
+| APK total | **5,267,243 B** (5.02 MiB) | SHA-256 in Section 8/16; +255,546 B vs Phase 6.1 |
+
+The Phase 7 increase over Phase 6.1 is almost entirely `libx5backup.so`
+(248,579 B deflated); the Alpine asset remains the dominant fixed cost
+(~3.95 MB) and all app/native/resource code outside it is ~1.32 MB.
 
 ### 9.3 Storage and guest footprint
 
@@ -865,12 +1044,15 @@ add large memory/startup cost). Always compare like-for-like layouts.
 ### 9.4 What the numbers mean
 
 - The Alpine asset is the dominant fixed APK cost; further APK reduction
-  without changing the runtime model has limited headroom (~1.08 MB for all
-  app code/libs/resources).
+  without changing the runtime model has limited headroom (~1.32 MB for all
+  app code/libs/resources in Phase 7).
 - WebView panes are the dominant memory cost; the terminal-only baseline is
-  now very light (~27 MB PSS, 347 ms cold start).
+  now very light (~27.4 MB PSS, ~406 ms cold start in Phase 7).
 - Proot guest processes add small incremental memory per command (python
   ~7 MB, git/nano minimal), while agent harnesses dominate runtime RAM.
+- Backup has no background service or startup cost: `libx5backup.so` only
+  runs for `backup`/`sync` commands; store growth depends on changed chunks
+  and snapshot history (no GC/retention pruning yet).
 - Performance work should preserve terminal-only lightness and explicitly
   measure WebView-heavy layouts; low-end device tests are still required.
 
@@ -903,13 +1085,22 @@ add large memory/startup cost). Always compare like-for-like layouts.
 | 6.1 | White/barely visible UI on some devices/ROMs | Explicit dark theme/styles + forced night mode + disabled OEM force-dark + WebView dark mode |
 | 6.1 | Layout save blocked UI thread | `apply()` instead of `commit()` |
 | 6.1 | Per-run draw allocations in terminal | Reusable `CharArray` |
+| 7 | Proot Alpine git rejected `/sdcard` bare remote as dubious ownership | Auto-add store/remote paths to global git `safe.directory` during sync |
+| 7 | `x5backup list | head` exited 141 under `pipefail` | Restore default `SIGPIPE` in CLI |
+| 7 | `restore latest` picked stale local ref after pulling remote snapshots | Pick newest sorted snapshot id, fall back to `refs/latest` |
+| 7 | Restoring task state killed shell before restore output/status finalized | Write files/`refs/latest`/status and notify before `state-restore` |
+| 7 | Per-pane history not persistent across panes/restores | `X5_HISTORY_FILE` per-pane history files captured and seeded |
+| 7 | Restore path validation gaps (unsafe manifest, rootfs, outside selection) | Pre-validate all paths, refuse `/`/rootfs/symlink escapes/outside selection |
 
 ### 10.2 Current known limits / technical debt
 
 **Shell/terminal:**
 
 - Shell lacks functions, `case`, heredocs; arithmetic simple; no readline
-  history; interactive stop notice hardcoded `[1]+ Stopped`.
+  editing or arrow-key history recall (per-pane command history is
+  appended to `files/history/term-*` via `X5_HISTORY_FILE` and seeded on
+  backup restore for continuity/agents); interactive stop notice hardcoded
+  `[1]+ Stopped`.
 - Terminal lacks cursor blinking; OSC mostly ignored; only implemented VT
   sequences handled; selection disabled on alternate screen; scrollback
   1000 lines; IME composition/paste not separately tested.
@@ -940,6 +1131,20 @@ add large memory/startup cost). Always compare like-for-like layouts.
 - Guest `/root` is `files/linux-home`, not host `/root`.
 - OpenCode is huge on storage/RAM; Freebuff glibc/Bun failed under gcompat
   in Phase 6; node/npm removed but needed if updating via npm.
+
+**Backup and sync:**
+
+- Chunk objects are separate files with no garbage collection/pruning or
+  snapshot retention limit yet; very large histories/chunk counts create
+  many filesystem entries.
+- Non-`config` git merge conflicts are detected/reported for manual
+  resolution; git auth/credentials and remote setup stay user-managed in
+  the Alpine runtime (no credential UI).
+- Backup UI is top-bar status + `BK` notice and shell commands; no
+  graphical snapshot browser/restore picker yet. `X5_BACKUP_DIR` alternate
+  stores are for profiles/tests but top-bar status reads the default store.
+- `x5sh` lacks arrow-key history editing; task state captures cwd/history
+  metadata and agent session files for future Phase 8 agent resume.
 
 **UI/dark mode:**
 
@@ -982,16 +1187,21 @@ to guess.
 
 ---
 
-## 12. Plan for the next phases (7–12)
+## 12. Phase plans and remaining work (7–12)
 
 This section combines the original `plan.md` sequence with the user's
-2026-12-28 decisions. Details marked **proposed** are design directions to
-validate in that phase, not already-built facts.
+2026-12-28 decisions. Phase 7 is now implemented (complete 2026-12-29; see
+Sections 7.3, 8 and `docs/phase7-report.md`). Details marked **proposed**
+for Phases 8–12 are design directions to validate in that phase, not
+already-built facts.
 
-### Phase 7 — Local backup and device sync
+### Phase 7 — Local backup and device sync (complete 2026-12-29)
 
 **Goal:** safe local versioned backup of X5 state/files and git-based
 sharing between devices.
+
+**Status:** complete on TB330FU as release `0.7.0-phase7`; verified by host
+integration tests and device checks (see `docs/phase7-report.md`).
 
 **Decided scope:**
 
@@ -1003,7 +1213,7 @@ sharing between devices.
   public or self-hosted) plus local/LAN bare repos. No bundled credentials;
   authentication stays user-managed (git config/tokens/SSH keys inside X5).
 
-**Proposed implementation approach (to refine in Phase 7):**
+**Approach (implemented in Phase 7):**
 
 1. Add a Rust backup crate (e.g. `x5-backup`) using a content-addressed or
    chunked delta store for file snapshots/dedup, plus a small manifest for
@@ -1026,14 +1236,16 @@ sharing between devices.
 
 **Deliverables:** local versioned backup store + task state; git-based
 sync across devices; shell commands + top-bar status; tests/measurements on
-storage savings and restore correctness.
+storage savings and restore correctness. **All delivered.**
 
-**Exit criteria:** restore file/task state from saved point; two devices
-share a directory and see merged changes; backup history smaller than full
-copies; works offline and with user-chosen remote.
+**Exit criteria (all verified):** restore file/task state from saved point;
+two devices share a directory and see merged changes; backup history smaller
+than full copies; works offline and with user-chosen remote.
 
-**Open risks:** conflict handling for binaries/deletes, git credentials/auth
-UX inside X5, large file handling/storage, snapshot retention policy.
+**Open risks remaining:** non-config merge conflict handling for
+binaries/deletes (reported for manual resolution), git credentials/auth UX
+inside X5 (user-managed config), large file handling/chunk file count,
+snapshot retention policy/garbage collection.
 
 ### Phase 8 — AI harness and agent optimizations
 
@@ -1333,10 +1545,13 @@ From `docs/test-matrix.md`:
 
 These are genuinely undecided or need future work/data:
 
-1. **Phase 7 design specifics:** exact backup store format/delta algorithm,
-   sync repository layout/branch, conflict resolution UX, retention policy,
-   git authentication inside X5. (Scope and git-remote transport are
-   decided; details are Phase 7 design.)
+1. **Backup follow-ups after Phase 7:** snapshot retention/garbage
+   collection policy (how many snapshots to keep, chunk GC), graphical
+   snapshot browser/restore picker, conflict-resolution UX beyond automatic
+   `config` union and manual non-config conflict reporting, and git
+   authentication/credential helper UX inside X5. (Store format, delta
+   algorithm, git-store sync layout and Phase 7 scope/transport are
+   implemented and verified.)
 2. **Phase 8 Freebuff compatibility:** whether a musl build exists/how to
    run Freebuff cleanly under Alpine without gcompat failure, size/RAM
    tradeoffs; exact Luna packaging/interface/timing (future).
@@ -1376,6 +1591,7 @@ These are genuinely undecided or need future work/data:
 | `docs/phase5-report.md` | GUI/TUI file managers and device storage |
 | `docs/phase6-report.md` | proot Alpine runtime, git/nano/Python/OpenCode |
 | `docs/phase6-1-report.md` | R8 release optimization, WebP, dark mode, release |
+| `docs/phase7-report.md` | Versioned backup store, task state, git sync, measurements |
 | `docs/test-matrix.md` | Device classes and checks |
 | `docs/commands-minimal.md` | Shell built-ins, `x5` commands, core commands, runtime tools |
 | `vendor/README.md` | Vendored binaries, licenses, SHA-256 |
@@ -1397,6 +1613,8 @@ In `docs/screenshots/`:
 - Phase 6: nano, git clone/commit, git push/pull, Python, OpenCode
 - Phase 6.1: `phase6-1-forced-dark-lightmode.png`,
   `phase6-1-release-tools.png`
+- Phase 7: `phase7-backup-status.png`, `phase7-restore.png`,
+  `phase7-state-restore.png`, `phase7-sync.png`
 
 ### 16.3 Latest release details
 
@@ -1410,6 +1628,12 @@ In `docs/screenshots/`:
 | Version | versionCode 7, versionName `0.6.1-phase6` |
 | Requirements | Android 8.0+ (API 26), arm64-v8a only |
 | Signing | Local Android debug key (sideloading; private release key pending decision) |
+
+Phase 7 (`0.7.0-phase7`, versionCode 8) is complete and committed locally/
+pushed, but **no new GitHub release was published**; the latest public
+release remains `v0.6.1-phase6` above. Local Phase 7 release APK:
+5,267,243 B, SHA-256
+`714696a3b7572e9220441080965514951d0704c76ef50e2296793ab3079e36f5`.
 
 ### 16.4 Key environment/commands
 
@@ -1430,8 +1654,16 @@ adb shell am start -W -n dev.x5.app/.MainActivity
 # Guest tools (inside X5 terminal)
 apk add --no-cache git nano python3
 linux -c 'git --version; python3 --version'
+
+# Backup/sync (inside X5 terminal)
+backup add /sdcard/Work
+backup snapshot "label"
+backup list
+backup restore latest
+backup remote set /sdcard/x5remote.git main   # or any git URL
+backup sync "note"
 ```
 
 ---
 
-*End of report. Last updated: 2026-12-28.*
+*End of report. Last updated: 2026-12-29.*

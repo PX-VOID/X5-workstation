@@ -1,0 +1,11 @@
+[package]
+name = "x5-backup"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "x5backup"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"

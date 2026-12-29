@@ -798,7 +798,14 @@ impl Shell {
         let name = args[0].clone();
         let cmd_args: Vec<String> = args[1..].to_vec();
 
-        if is_builtin(&name) {
+        let x5_backup = name == "x5"
+            && matches!(cmd_args.first().map(|s| s.as_str()), Some("backup") | Some("sync"))
+            && self
+                .vars
+                .get("X5_BACKUP_BIN")
+                .map(|v| !v.is_empty())
+                .unwrap_or(false);
+        if is_builtin(&name) && !x5_backup {
             // Temporarily apply command assignments.
             let mut saved: Vec<(String, Option<String>)> = Vec::new();
             let persistent = is_special_builtin(&name);
@@ -825,7 +832,19 @@ impl Shell {
         }
 
         // External command: shell built-in applets first, then x5fm, then PATH.
-        let (path, argv): (String, Vec<String>) = if CORE_APPLETS.contains(&name.as_str()) {
+        let (path, argv): (String, Vec<String>) = if x5_backup {
+            let bk = self.vars.get("X5_BACKUP_BIN").cloned().unwrap_or_default();
+            let mut a = vec![bk.clone()];
+            if cmd_args.first().map(|s| s.as_str()) == Some("sync") {
+                a.push("sync".to_string());
+                a.extend(cmd_args[1..].to_vec());
+            } else if cmd_args.len() == 1 {
+                a.push("status".to_string());
+            } else {
+                a.extend(cmd_args[1..].to_vec());
+            }
+            (bk, a)
+        } else if CORE_APPLETS.contains(&name.as_str()) {
             let core = self.core_bin.to_string_lossy().into_owned();
             let mut a = vec![core.clone(), name.clone()];
             a.extend(cmd_args.clone());
@@ -835,6 +854,18 @@ impl Shell {
             let mut a = vec![fm.clone()];
             a.extend(cmd_args.clone());
             (fm, a)
+        } else if (name == "x5backup" || name == "backup" || name == "sync")
+            && self.vars.get("X5_BACKUP_BIN").map(|v| !v.is_empty()).unwrap_or(false)
+        {
+            let bk = self.vars.get("X5_BACKUP_BIN").cloned().unwrap_or_default();
+            let mut a = vec![bk.clone()];
+            if name == "sync" {
+                a.push("sync".to_string());
+            } else if name == "backup" && cmd_args.is_empty() {
+                a.push("status".to_string());
+            }
+            a.extend(cmd_args.clone());
+            (bk, a)
         } else if LINUX_TOOLS.contains(&name.as_str())
             && self.vars.get("X5_LINUX_BIN").map(|v| !v.is_empty()).unwrap_or(false)
         {
@@ -1177,7 +1208,7 @@ impl Shell {
             }
         };
         if args.is_empty() {
-            write_fd(2, "x5: usage: x5 <command> [args...]  (e.g. x5 split right, x5 open browser)\n");
+            write_fd(2, "x5: usage: x5 <command> [args...]  (e.g. x5 split right, x5 open browser, x5 backup status)\n");
             return 2;
         }
         let token = self

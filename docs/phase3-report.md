@@ -241,7 +241,7 @@ present with its terminal not yet started.
 
 ## Next step
 
-See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans.
+See also the comprehensive [X5 project report](project-report.md) for full architecture, phase history, measurements, and future plans.
 
 Phase 4 from `plan.md`: turn `BrowserPane` into the full browser pane inside
 the tiling manager — address bar with back/forward/stop/reload, tabs,

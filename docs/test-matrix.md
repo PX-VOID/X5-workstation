@@ -2,7 +2,7 @@
 
 Phase 1 target: Android 8+ (API 26+), arm64 only. Small RAM and storage.
 
-See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans (Phases 7–12).
+See also the comprehensive [X5 project report](project-report.md) for full architecture, phase history, measurements, and future plans (Phases 8–12).
 
 ## Device classes
 
@@ -178,3 +178,33 @@ Tested in freeform desktop mode (window bounds 573,15–1466,673 at 204 dpi).
 - Screenshots: `phase3-panes.png`, `phase3-resize.png`,
   `phase3-workspaces.png`, `phase3-launcher.png`, `phase3-browser.png`,
   `phase3-restore.png`.
+
+## Lenovo TB330FU Phase 7 results (2026-12-29)
+
+Tested on release `0.7.0-phase7` (arm64-v8a, Android 14), plus a host
+integration suite with a fake control channel and two stores/bare remote.
+
+- Snapshot/delta: `backup add /sdcard/Download/x5p7`, two snapshots with
+  `state=yes`; first 187.4 KiB logical, second added 628 B new chunks
+  (saved 187.0 KiB). Host 2.00 MiB file edit added 256.0 KiB new chunks.
+- File restore: deleted `release.txt`, `backup restore latest --no-state`,
+  content restored (`release check change`).
+- Task state restore: split to 2 panes and created workspace 2, then
+  `backup restore latest`; returned to 1 workspace / 1 pane with
+  `state=yes` (11 files); `files/x5-state` and `files/history/term-*`
+  written.
+- Git sync: two stores (`X5_BACKUP_DIR`) synced through bare remote
+  `/sdcard/Download/x5remote.git` using Alpine git; push/pull/merge,
+  config union, remote log with merge/sync commits, store status clean;
+  restored merged snapshot contained shared + both devices' files.
+- Safety: `add /` refused; manifest `../` path refused; restore outside
+  selection refused; offline sync records error and keeps local commit;
+  recovery sync returns status `ok`.
+- Top bar `bk 6 snap 2.2K sync ok`; `BK` button detail shows snapshot ids,
+  bytes, and remote.
+- Release measurements: APK 5,267,243 B, cold start median 406 ms
+  (425/404/406), PSS 27,432 kB at terminal prompt. No new GitHub release.
+- Screenshots: `phase7-backup-status.png`, `phase7-restore.png`,
+  `phase7-state-restore.png`, `phase7-sync.png`.
+- Not checked: low-end Android 8+ arm64 device; non-config git merge
+  conflict recovery UX; chunk GC/retention.

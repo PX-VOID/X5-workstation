@@ -31,6 +31,7 @@ import android.widget.TextView
 import android.webkit.CookieManager
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -205,6 +206,7 @@ class MainActivity : Activity() {
         addBarButton("B+", "Split browser right") { splitFocused(Dir.RIGHT, "browser", null) }
         addBarButton("F+", "Split file manager right") { splitFocused(Dir.RIGHT, "files", null) }
         addBarButton("×", "Close pane") { closeFocused() }
+        addBarButton("BK", "Backup status") { showNotice(backupStatusDetail()) }
         addBarButton(":", "Command launcher") { openLauncher(showIme = true) }
 
         topBar.addView(row)
@@ -445,10 +447,59 @@ class MainActivity : Activity() {
         val leaves = Layout.leaves(ws.container.root)
         val focus = ws.container.focusedPane
         val text = "ws ${active + 1}/${workspaces.size}  panes ${leaves.size}  " +
-            "focus ${focus?.displayName() ?: "none"}"
+            "focus ${focus?.displayName() ?: "none"}  ·  ${backupStatusSummary()}"
         if (statusText.text.toString() != text) {
             statusText.text = text
         }
+    }
+
+    private fun backupStatusFile(): File = File(filesDir, "x5-backup/local/status")
+
+    private fun backupStatusMap(): Map<String, String> {
+        val out = HashMap<String, String>()
+        try {
+            val f = backupStatusFile()
+            if (!f.isFile) return out
+            for (line in f.readLines()) {
+                val i = line.indexOf('=')
+                if (i > 0) out[line.substring(0, i)] = line.substring(i + 1)
+            }
+        } catch (_: Exception) {
+        }
+        return out
+    }
+
+    private fun humanBytes(n: Long): String = when {
+        n < 1024 -> "$n B"
+        n < 1024 * 1024 -> String.format("%.1fK", n / 1024.0)
+        n < 1024L * 1024 * 1024 -> String.format("%.2fM", n / (1024.0 * 1024.0))
+        else -> String.format("%.2fG", n / (1024.0 * 1024.0 * 1024.0))
+    }
+
+    private fun backupStatusSummary(): String {
+        val m = backupStatusMap()
+        if (m.isEmpty()) return "bk none"
+        val snaps = m["snapshots"] ?: "0"
+        val bytes = m["bytes"]?.toLongOrNull() ?: 0L
+        val sync = when {
+            (m["last_sync"] ?: "never").startsWith("error") -> "sync err"
+            m["last_sync"] == "ok" -> "sync ok"
+            m["last_sync"]?.startsWith("local") == true -> "local"
+            else -> "sync never"
+        }
+        return "bk $snaps snap ${humanBytes(bytes)} $sync"
+    }
+
+    private fun backupStatusDetail(): String {
+        val m = backupStatusMap()
+        if (m.isEmpty()) return "Backup: not initialized (run: backup add <path>; backup snapshot)"
+        val latest = m["latest"].orEmpty().ifEmpty { "none" }
+        val snaps = m["snapshots"] ?: "0"
+        val bytes = humanBytes(m["bytes"]?.toLongOrNull() ?: 0L)
+        val logical = humanBytes(m["logical"]?.toLongOrNull() ?: 0L)
+        val sync = m["last_sync"] ?: "never"
+        val remote = m["remote"].orEmpty().ifEmpty { "(none)" }
+        return "Backup: $snaps snaps · latest $latest · $bytes stored / $logical logical · sync $sync · remote $remote"
     }
 
     private fun showNotice(msg: String) {
@@ -794,7 +845,17 @@ class MainActivity : Activity() {
                 saveLayout()
                 "ok: layout saved"
             }
-            "help" -> "ok: term | browser URL | files [path] | tab [URL] | back|forward|reload|stop|home | close-tab | split dir [term|web|fm] [URL|path] | focus|resize|move dir | close | ws N|new | save"
+            "state-dump" -> dumpTaskState()
+            "state-restore" -> restoreTaskState()
+            "backup" -> {
+                postStatusUpdate()
+                "ok: ${backupStatusDetail()}"
+            }
+            "backup-refresh" -> {
+                postStatusUpdate()
+                "ok: ${backupStatusSummary()}"
+            }
+            "help" -> "ok: term | browser URL | files [path] | tab [URL] | back|forward|reload|stop|home | close-tab | split dir [term|web|fm] [URL|path] | focus|resize|move dir | close | ws N|new | save | backup"
             else -> "err: unknown command: $cmd"
         }
     }
@@ -934,22 +995,28 @@ class MainActivity : Activity() {
         return LayoutNode.Leaf(createPane(kind, url, path = path))
     }
 
+    private fun buildLayoutJson(): JSONObject? {
+        if (workspaces.isEmpty()) return null
+        val rootObj = JSONObject()
+        rootObj.put("version", 1)
+        rootObj.put("active", active)
+        val arr = JSONArray()
+        for (ws in workspaces) {
+            val wobj = JSONObject()
+            wobj.put("root", nodeToJson(ws.container.root))
+            val leaves = Layout.leaves(ws.container.root)
+            wobj.put("focus", leaves.indexOf(ws.container.focusedPane).coerceAtLeast(0))
+            arr.put(wobj)
+        }
+        rootObj.put("workspaces", arr)
+        return rootObj
+    }
+
     private fun saveLayout() {
         if (restoring) return
         if (workspaces.isEmpty()) return
         try {
-            val rootObj = JSONObject()
-            rootObj.put("version", 1)
-            rootObj.put("active", active)
-            val arr = JSONArray()
-            for (ws in workspaces) {
-                val wobj = JSONObject()
-                wobj.put("root", nodeToJson(ws.container.root))
-                val leaves = Layout.leaves(ws.container.root)
-                wobj.put("focus", leaves.indexOf(ws.container.focusedPane).coerceAtLeast(0))
-                arr.put(wobj)
-            }
-            rootObj.put("workspaces", arr)
+            val rootObj = buildLayoutJson() ?: return
             getSharedPreferences(PREFS, MODE_PRIVATE)
                 .edit()
                 .putString(KEY_LAYOUT, rootObj.toString())
@@ -959,24 +1026,28 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun parseLayoutSpecs(raw: String): Pair<List<Pair<LayoutNode, Int>>, Int>? {
+        val obj = JSONObject(raw)
+        val arr = obj.optJSONArray("workspaces") ?: return null
+        if (arr.length() == 0) return null
+        val specs = ArrayList<Pair<LayoutNode, Int>>()
+        for (i in 0 until arr.length()) {
+            val wobj = arr.optJSONObject(i) ?: return null
+            val rootObj = wobj.optJSONObject("root") ?: return null
+            specs.add(jsonToNode(rootObj) to wobj.optInt("focus", 0))
+        }
+        return specs to obj.optInt("active", 0)
+    }
+
     private fun restoreLayout(): Boolean {
         val raw = getSharedPreferences(PREFS, MODE_PRIVATE)
             .getString(KEY_LAYOUT, null) ?: return false
         return try {
-            val obj = JSONObject(raw)
-            val arr = obj.optJSONArray("workspaces") ?: return false
-            if (arr.length() == 0) return false
-            val restoredSpecs = ArrayList<Pair<LayoutNode, Int>>()
-            for (i in 0 until arr.length()) {
-                val wobj = arr.optJSONObject(i) ?: return false
-                val rootObj = wobj.optJSONObject("root") ?: return false
-                restoredSpecs.add(jsonToNode(rootObj) to wobj.optInt("focus", 0))
-            }
-            for ((node, focusIdx) in restoredSpecs) {
+            val parsed = parseLayoutSpecs(raw) ?: return false
+            for ((node, focusIdx) in parsed.first) {
                 addWorkspace(node, focusIdx)
             }
-            val savedActive = obj.optInt("active", 0)
-            active = savedActive.coerceIn(0, workspaces.size - 1)
+            active = parsed.second.coerceIn(0, workspaces.size - 1)
             activateWorkspace(active, requestView = true, persist = false)
             rebuildChips()
             postStatusUpdate()
@@ -995,6 +1066,133 @@ class MainActivity : Activity() {
         }
         workspaces.clear()
         active = -1
+    }
+
+    // ------------------------- Phase 7 task state -------------------------
+
+    private fun stateDir(): File = File(filesDir, "x5-state")
+
+    private fun dumpTaskState(): String {
+        try {
+            val dir = stateDir()
+            if (dir.exists()) dir.deleteRecursively()
+            dir.mkdirs()
+            val layout = buildLayoutJson() ?: JSONObject().put("version", 1).put("workspaces", JSONArray())
+            File(dir, "layout.json").writeText(layout.toString())
+            val terminals = JSONArray()
+            var paneCount = 0
+            for ((wi, ws) in workspaces.withIndex()) {
+                val leaves = Layout.leaves(ws.container.root)
+                for ((pi, pane) in leaves.withIndex()) {
+                    paneCount++
+                    if (pane is TerminalPane) {
+                        val obj = JSONObject()
+                        obj.put("workspace", wi)
+                        obj.put("pane", pi)
+                        obj.put("cwd", pane.currentCwd() ?: JSONObject.NULL)
+                        val hist = JSONArray()
+                        for (line in pane.historyLines(200)) hist.put(line)
+                        obj.put("history", hist)
+                        terminals.put(obj)
+                    }
+                }
+            }
+            File(dir, "terminal-state.json").writeText(
+                JSONObject().put("version", 1).put("terminals", terminals).toString()
+            )
+            File(dir, "meta.txt").writeText(
+                "x5 task state\nsaved=${System.currentTimeMillis() / 1000}\n" +
+                    "workspaces=${workspaces.size}\nactive=$active\npanes=$paneCount\n"
+            )
+            // Agent session metadata convention (expanded in Phase 8):
+            // lightweight JSON files under linux-home/.x5/agents/*.json.
+            val agentsSrc = File(LinuxRuntime.homeDir(this), ".x5/agents")
+            val agentsDst = File(dir, "agents")
+            var copied = 0
+            if (agentsSrc.isDirectory) {
+                agentsSrc.listFiles()
+                    ?.filter { it.isFile && it.name.endsWith(".json") && it.length() <= 256L * 1024 }
+                    ?.sortedBy { it.name }
+                    ?.forEach { src ->
+                        agentsDst.mkdirs()
+                        src.copyTo(File(agentsDst, src.name), overwrite = true)
+                        copied++
+                    }
+            }
+            if (copied == 0) {
+                File(dir, "agent-sessions.json").writeText(
+                    "{\"sessions\":[],\"note\":\"Phase 8 convention: linux-home/.x5/agents/*.json\"}\n"
+                )
+            }
+            return "ok: state dumped (${workspaces.size} workspaces, ${terminals.length()} terminals)"
+        } catch (e: Exception) {
+            return "err: state dump failed: ${e.message}"
+        }
+    }
+
+    private fun restoreTaskState(): String {
+        return try {
+            val file = File(stateDir(), "layout.json")
+            if (!file.isFile) return "err: no task state layout.json"
+            val parsed = parseLayoutSpecs(file.readText()) ?: return "err: invalid task state layout.json"
+            // Terminal cwd is stored in layout.json via statePath(); histories
+            // live in terminal-state.json keyed by workspace/pane index.
+            val histories = HashMap<String, List<String>>()
+            try {
+                val tsFile = File(stateDir(), "terminal-state.json")
+                if (tsFile.isFile) {
+                    val arr = JSONObject(tsFile.readText()).optJSONArray("terminals")
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val o = arr.optJSONObject(i) ?: continue
+                            val key = "${o.optInt("workspace", -1)}:${o.optInt("pane", -1)}"
+                            val hist = ArrayList<String>()
+                            val ha = o.optJSONArray("history")
+                            if (ha != null) {
+                                for (j in 0 until ha.length()) hist.add(ha.optString(j, ""))
+                            }
+                            histories[key] = hist
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            clearWorkspaces()
+            for ((node, focusIdx) in parsed.first) {
+                addWorkspace(node, focusIdx)
+            }
+            active = parsed.second.coerceIn(0, workspaces.size - 1)
+            // Apply restored command histories to the new terminal shells.
+            for ((wi, ws) in workspaces.withIndex()) {
+                val leaves = Layout.leaves(ws.container.root)
+                for ((pi, pane) in leaves.withIndex()) {
+                    if (pane is TerminalPane) {
+                        histories["$wi:$pi"]?.let { pane.seedHistory(it) }
+                    }
+                }
+            }
+            // Restore lightweight agent session metadata if captured.
+            try {
+                val agentsSrc = File(stateDir(), "agents")
+                if (agentsSrc.isDirectory) {
+                    val agentsDst = File(LinuxRuntime.homeDir(this), ".x5/agents")
+                    agentsDst.mkdirs()
+                    agentsSrc.listFiles()
+                        ?.filter { it.isFile && it.name.endsWith(".json") }
+                        ?.forEach { src ->
+                            src.copyTo(File(agentsDst, src.name), overwrite = true)
+                        }
+                }
+            } catch (_: Exception) {
+            }
+            activateWorkspace(active, requestView = true, persist = false)
+            rebuildChips()
+            postStatusUpdate()
+            saveLayout()
+            "ok: restored task state (${workspaces.size} workspaces)"
+        } catch (e: Exception) {
+            "err: state restore failed: ${e.message}"
+        }
     }
 
     // ------------------------- keyboard shortcuts -------------------------

@@ -16,7 +16,7 @@ with asset `x5-v0.6.1-phase6-arm64.apk`.
 | Deliverable | Status |
 |---|---|
 | Smaller release APK | Done: **5,011,697 B** (4.78 MiB), SHA-256 `37a32e30aee6ba43988076d26c03eaa02d64dac93a5743951022fd59f8176a68`, down from 6,134,311 B Phase 6 debug (-1,122,614 B, -18.3%). |
-| See also comprehensive report | The [X5 project report](docs/project-report.md) contains the full phase history, architecture rationale, measurements across all phases, and future plans (Phases 7–12).
+| See also comprehensive report | The [X5 project report](project-report.md) contains the full phase history, architecture rationale, measurements across all phases, and future plans (Phases 8–12).
 | Performance / storage cleanup | Done: R8 minify + resource shrinking, PNG→WebP icons, `libx5tuitest.so` dropped from the APK, draw-path allocation removed in `TerminalView`, layout saves use `SharedPreferences.apply()`, guest caches cleaned. |
 | Force dark mode / readability | Done: explicit platform dark theme + night-mode override in the Activity; tested with Android system night mode **off** — terminal, browser and file manager all stay dark and readable. |
 | GitHub release | Done: tag `v0.6.1-phase6`, release APK attached and published. |

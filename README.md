@@ -8,7 +8,7 @@
 
 ## 🎯 **X5: A lightweight Linux-style dev environment for Android 8.0+ devices**
 
-**X5 transforms restricted Android devices into a full local development environment** — featuring a terminal, tiling window manager, browser, two file managers, and an on-demand proot Alpine tools runtime (`git`, `nano`, Python, agent CLIs), all packaged in a single ~5.0 MB optimized release APK. Built with Kotlin and Rust, arm64-v8a only, minSdk 26.
+**X5 transforms restricted Android devices into a full local development environment** — featuring a terminal, tiling window manager, browser, two file managers, local versioned backup and git device sync, and an on-demand proot Alpine tools runtime (`git`, `nano`, Python, agent CLIs), all packaged in a single ~5.3 MB optimized release APK. Built with Kotlin and Rust, arm64-v8a only, minSdk 26.
 
 **Keywords:** Android development, Linux terminal, tiling window manager, Android app, Rust, Kotlin, arm64, dev environment, mobile development, partial OS, lightweight APK, no-root development, Android shell, file manager, WebView browser, GitHub repository, open source
 
@@ -19,7 +19,7 @@
 [![arm64-v8a](https://img.shields.io/badge/ABI-arm64--v8a-blue)](#requirements)
 [![Kotlin 2.1](https://img.shields.io/badge/Kotlin-2.1-7F52FF?logo=kotlin&logoColor=white)](#architecture)
 [![Rust](https://img.shields.io/badge/Rust-native-000000?logo=rust&logoColor=white)](#architecture)
-[![Phase 6](https://img.shields.io/badge/status-phase%206%20%C2%B7%20tools%20runtime-brightgreen)](#status)
+[![Phase 7](https://img.shields.io/badge/status-phase%207%20%C2%B7%20backup%20%26%20sync-brightgreen)](#status)
 [![Release](https://img.shields.io/github/v/release/PX-VOID/X5-workstation?label=release&color=2ea043)](https://github.com/PX-VOID/X5-workstation/releases/latest)
 
 </div>
@@ -45,6 +45,11 @@ workspace:
 - **Real Linux tools, on demand.** An Alpine minirootfs runs through proot
   inside terminal panes: `git`, `nano`, Python, `apk` and agent CLIs such
   as OpenCode. Tools are installed later, not baked into the APK.
+- **Versioned backup and device sync.** Pick folders/files; snapshots store
+  workspace/task state (layout, open panes/tabs, terminal cwd/history,
+  agent metadata) plus content-defined delta chunks. Restore any snapshot,
+  or sync through a user-chosen git remote (GitHub/self-hosted or a
+  local/LAN bare repo) to merge work between devices, including offline.
 - **Small on purpose.** No AndroidX, no third-party app dependencies, arm64
   only, `minSdk 26`.
 
@@ -58,8 +63,8 @@ workspace:
 | 4 | Browser pane | ✅ Done |
 | 5 | File manager (GUI + TUI + device storage) | ✅ Done · `0.5.0-phase5` |
 | 6 | Tools runtime (`git`, `nano`, Python, agent CLIs) | ✅ Done · `0.6.1-phase6` (release) |
-| 7 | Local backup and device sync | ⏳ Next |
-| 8 | AI harness and agent optimizations | Planned |
+| 7 | Local backup and device sync | ✅ Done · `0.7.0-phase7` |
+| 8 | AI harness and agent optimizations | ⏳ Next |
 | 9 | Performance and testing | Planned |
 | 10 | Full in-app customization | Planned |
 | 11 | Snapshots and self-heal | Planned |
@@ -90,6 +95,7 @@ measurements in [`docs/`](docs/).
 │  x5core  ls cat cp mv rm mkdir grep find …                   │
 │  x5fm    two-pane TUI + shared file-op CLI                   │
 │  x5-fs   shared file operations crate (pure std)             │
+│  x5backup CDC chunk store · snapshots · task state · git sync│
 │  x5linux proot launcher → Alpine rootfs (git nano python3 …) │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -104,6 +110,7 @@ measurements in [`docs/`](docs/).
 | `rust/x5-fs/` | Shared file operations crate |
 | `rust/x5-fm/` | Two-pane TUI file manager + `--op` CLI |
 | `rust/x5-tui-test/` | Escape-code/TUI test program |
+| `rust/x5-backup/` | Versioned backup store, task state, git sync (`x5backup`) |
 | `rust/x5-linux/` | proot launcher and Alpine runtime bootstrap |
 | `vendor/` | proot, loader, talloc, libandroid-shmem and licences |
 | `app/src/main/assets/` | Alpine minirootfs tarball |
@@ -134,6 +141,14 @@ measurements in [`docs/`](docs/).
 |---|---|
 | ![Terminal, browser and file manager dark while Android night mode is off](docs/screenshots/phase6-1-forced-dark-lightmode.png) | ![git and Python versions in the release build](docs/screenshots/phase6-1-release-tools.png) |
 
+| Backup snapshots and status | Restore from a snapshot |
+|---|---|
+| ![backup list and backup status in X5 terminal with top-bar status](docs/screenshots/phase7-backup-status.png) | ![Restoring a deleted file from the latest snapshot](docs/screenshots/phase7-restore.png) |
+
+| Task state restore | Two-device git sync |
+|---|---|
+| ![Workspace restored to one pane with state=yes](docs/screenshots/phase7-state-restore.png) | ![sync push+pull and merged remote log](docs/screenshots/phase7-sync.png) |
+
 ## Requirements
 
 - Android 8.0+ (API 26), **arm64-v8a** device or emulator.
@@ -156,11 +171,11 @@ measurements in [`docs/`](docs/).
 
 Outputs:
 - Debug: `app/build/outputs/apk/debug/app-debug.apk`.
-- Release: `app/build/outputs/apk/release/app-release.apk` (**~5.01 MB**;
+- Release: `app/build/outputs/apk/release/app-release.apk` (**~5.27 MB**;
   includes the 3.95 MB Alpine minirootfs asset; signed with
   `~/.android/debug.keystore` when present for sideloading).
 `build-rust.sh` installs `libx5sh.so`, `libx5core.so`, `libx5fm.so`,
-`libx5linux.so` and the vendored proot runtime libraries
+`libx5backup.so`, `libx5linux.so` and the vendored proot runtime libraries
 (`libx5proot.so`, `libx5proot-loader.so`, `libtalloc.so`,
 `libandroid-shmem.so`) into `app/src/main/jniLibs/arm64-v8a/`. These are
 generated files and are not committed. The `x5-tui-test` source stays in the
@@ -211,7 +226,29 @@ X5_CORE_BIN="$PWD/rust/target/release/x5core" \
 - `x5 <command>` controls the app from any shell: `term`, `browser [URL]`,
   `files [path]`, `tab`, `back`, `forward`, `reload`, `stop`, `home`,
   `close-tab`, `split`, `focus`, `resize`, `move`, `close`, `workspace`,
-  `save`, `help`.
+  `save`, `backup`, `help`. `x5 backup ...` and `x5 sync ...` forward to
+  the backup tool.
+
+**Backup and sync**
+
+- Select paths and snapshot: `backup add /sdcard/Work`,
+  `backup snapshot "before refactor"`, `backup list`, `backup status`.
+  Snapshots store selected files plus workspace/task state (layout, panes,
+  tabs, terminal cwd/history, agent metadata); rootfs and the backup store
+  are excluded by default. The top bar shows compact `bk` status; tap `BK`
+  for details.
+- Restore any snapshot: `backup restore <id|latest>` (add `--no-state` for
+  files only). Restore validates manifest paths and refuses `/`, rootfs,
+  symlink escapes and paths outside the current selection.
+- Device sync via git: initialize a bare or hosted repo, then
+  `backup remote set <git-url-or-path> main` and `backup sync "note"`.
+  `backup sync --pull` / `--push` limit direction; `backup pull`/`push`
+  are aliases. Alpine `git` handles pull/merge/push; chunks and snapshot ids
+  merge cleanly across devices, divergent selected paths union automatically,
+  and offline sync keeps local commits while recording an error status.
+  Credentials stay user-managed in the Alpine home (`git config`, tokens,
+  SSH keys). `X5_BACKUP_DIR` points at a separate store for profiles/tests.
+- Direct commands: `backup`, `sync`, `x5backup` (see `x5backup help`).
 
 **File managers**
 
@@ -255,6 +292,7 @@ On a Lenovo TB330FU (Android 14, arm64, 8 GB RAM):
 | 5 — terminal + file manager | debug | 1.75 MB | 985 ms | ~45.5 MB |
 | 6 — terminal + tools runtime | debug | 6.13 MB | 725 ms | ~39.0 MB |
 | 6.1 — optimized + forced dark | **release** | **5.01 MB** | **347 ms** | **~27.1 MB** |
+| 7 — backup + git sync | **release** | **5.27 MB** | **406 ms** | **~27.4 MB** |
 
 WebView memory dominates when browser panes are open (a restored 3-pane
 terminal + WebView + file manager layout started in ~704 ms median). Phase
@@ -276,6 +314,7 @@ methods per phase are in the reports below.
 | [`docs/phase5-report.md`](docs/phase5-report.md) | GUI/TUI file managers, device storage |
 | [`docs/phase6-report.md`](docs/phase6-report.md) | proot Alpine runtime, git, nano, Python, OpenCode |
 | [`docs/phase6-1-report.md`](docs/phase6-1-report.md) | Release shrinking, WebP icons, performance, forced dark mode |
+| [`docs/phase7-report.md`](docs/phase7-report.md) | Versioned backup store, task state, git device sync, measurements |
 | [`docs/test-matrix.md`](docs/test-matrix.md) | Device classes and per-phase checks |
 | [`docs/commands-minimal.md`](docs/commands-minimal.md) | Shell, core command, and `x5` reference |
 
@@ -283,14 +322,14 @@ methods per phase are in the reports below.
 
 1. **Tools runtime** — done in Phase 6: proot Alpine userland with `git`,
    `nano`, Python, and OpenCode in terminal panes.
-2. **Backup and sync** — a small git-like delta store for files and task
-   state, plus git-based sync between devices.
+2. **Backup and sync** — done in Phase 7: content-defined delta store for
+   files and workspace/task state, plus git-based device sync.
 3. **AI-ready environment** — agent task state, resume after restart, and
    memory/CPU limits.
 4. **Customization and self-heal** — edit X5 from inside X5, snapshot before
    changes, boot back to the last good state.
 
-See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans (Phases 7–12).
+See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans (Phases 8–12).
 
 ## Known limits
 
@@ -304,6 +343,10 @@ See also the comprehensive [X5 project report](docs/project-report.md) for full 
   is ~209 MB on disk and uses ~0.8–1.9 GB RAM while running; provider login
   is configured by the user inside X5.
 - Low-end Android 8+ devices are not tested yet.
+- Backup history has no automatic garbage collection/retention limit yet;
+  non-config git merge conflicts are reported for manual resolution.
+  `x5sh` captures per-pane history and seeds it on restore, but arrow-key
+  history editing in the shell itself is not implemented yet.
 - The GitHub release APK is signed with the local Android debug key for
   sideloading; replace it with a private release key for store distribution.
 
@@ -349,8 +392,8 @@ This repository is part of the **PX-VOID** GitHub profile. After recently renami
 
 | Metric | Value |
 |---|---|
-| APK Size | ~5.01 MB (release build, includes 3.95 MB Alpine rootfs asset) |
-| Cold Start | ~347 ms (median, release build) |
+| APK Size | ~5.27 MB (release build, includes 3.95 MB Alpine rootfs asset) |
+| Cold Start | ~406 ms (median, release build) |
 | Architecture | arm64-v8a only |
 | minSdk | 26 (Android 8.0) |
 | Languages | Kotlin, Rust |
@@ -371,7 +414,7 @@ For best search engine indexing:
 
 - [📖 Full Documentation](docs/)
 - [📦 GitHub Releases](https://github.com/PX-VOID/X5-workstation/releases)
-- [📊 Phase Reports](docs/phase1-report.md through docs/phase6-1-report.md)
+- [📊 Phase Reports](docs/phase1-report.md through docs/phase7-report.md)
 - [📋 Execution Plan](plan.md)
 - [📈 Progress Tracker](PROGRESS.md)
 - [🛠️ Build Instructions](scripts/)
@@ -379,4 +422,4 @@ For best search engine indexing:
 
 ---
 
-*Generated and maintained for optimal search discoverability. Last updated: 2026-12-28*
+*Generated and maintained for optimal search discoverability. Last updated: 2026-12-29*

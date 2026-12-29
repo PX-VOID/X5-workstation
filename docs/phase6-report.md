@@ -9,7 +9,7 @@ API 34, arm64-v8a, 8 GB RAM) in fullscreen mode. The Phase 6 APK is
 `0.6.0-phase6` (versionCode 6), `arm64-v8a` only, `minSdk 26`.
 Screenshots: `docs/screenshots/phase6-*.png`.
 
-See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans.
+See also the comprehensive [X5 project report](project-report.md) for full architecture, phase history, measurements, and future plans.
 
 ## Deliverables
 

@@ -80,4 +80,38 @@ These come from the proot Alpine userland, not from the Rust core set:
 
 The core commands above do not depend on the Alpine userland.
 
-See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans (Phases 7–12).
+## Backup and sync commands (Phase 7)
+
+`backup`, `sync`, and `x5backup` run the Rust `x5-backup` engine
+(`libx5backup.so`); `x5 backup ...` and `x5 sync ...` forward to it too.
+The store lives in `$X5_HOME/x5-backup` (`X5_BACKUP_DIR` overrides).
+
+| Command | Purpose |
+|---|---|
+| `backup add <path>` | Select a file or folder for snapshots |
+| `backup remove <path>` | Remove a selected path |
+| `backup paths` | List selected paths |
+| `backup snapshot [label]` | Capture selected files + workspace/task state |
+| `backup list` | List snapshots (id, time, files, logical size, state flag, label) |
+| `backup restore <id\|latest> [--no-state]` | Restore files and workspace/task state |
+| `backup status` | Store size, latest snapshot, sync status, remote, selected paths |
+| `backup remote set <url> [branch]` | Configure a git remote (bare path, LAN, GitHub/self-hosted) |
+| `backup remote` | Show configured remote and branch |
+| `backup sync [--pull\|--push] [note]` | Commit local store, pull/merge, and push |
+| `backup pull [note]` / `backup push [note]` | Pull/merge or push only |
+| `backup init` / `backup help` | Initialize store / show usage |
+
+Notes:
+
+- Rootfs and the backup store itself are excluded from snapshots by
+  default; `x5-state` (layout, panes/tabs, terminal cwd/history, agent
+  metadata) is captured alongside selected paths.
+- Restore refuses `/`, rootfs, unsafe manifest paths, symlink escapes, and
+  paths outside the current selection; files are restored atomically.
+- Sync commits locally before network access; failed fetch/push records
+  `last_sync=error:` in the store's `local/status` while keeping local
+  snapshots. Config conflicts union automatically; other conflicts abort and
+  report files. No credentials are bundled; configure Alpine git auth
+  inside X5.
+
+See also the comprehensive [X5 project report](project-report.md) for full architecture, phase history, measurements, and future plans (Phases 8–12).

@@ -18,6 +18,12 @@ class ShellProcess(
     private var process: Process? = null
     private var output: OutputStream? = null
     private var readerThread: Thread? = null
+    private val initialDirFile: File? = initialDir?.let { File(it) }
+    private val historyPath: File = run {
+        val dir = File(appContext.filesDir, "history")
+        dir.mkdirs()
+        File(dir, "term-${java.util.UUID.randomUUID().toString().take(12)}")
+    }
     @Volatile
     private var stopped = false
 
@@ -47,6 +53,7 @@ class ShellProcess(
         env["X5_ROWS"] = rows.toString()
         env["X5_CORE_BIN"] = core.absolutePath
         env["X5_FM_BIN"] = File(binDir, "libx5fm.so").absolutePath
+        env["X5_BACKUP_BIN"] = File(binDir, "libx5backup.so").absolutePath
         env["X5_LINUX_BIN"] = File(binDir, "libx5linux.so").absolutePath
         env["X5_PROOT_BIN"] = File(binDir, "libx5proot.so").absolutePath
         env["X5_PROOT_LOADER"] = File(binDir, "libx5proot-loader.so").absolutePath
@@ -54,6 +61,7 @@ class ShellProcess(
         env["X5_LINUX_HOME"] = LinuxRuntime.homeDir(appContext).absolutePath
         env["X5_PROOT_TMP"] = LinuxRuntime.tmpDir(appContext).absolutePath
         env["X5_HOME"] = appContext.filesDir.absolutePath
+        env["X5_HISTORY_FILE"] = historyPath.absolutePath
         env["X5_STORAGE"] = StorageAccess.sharedStorageRoot().absolutePath
         env["X5_DOWNLOADS"] = StorageAccess.downloadsDir().absolutePath
         if (ctlPort > 0) {
@@ -114,6 +122,70 @@ class ShellProcess(
 
     fun writeString(s: String) {
         write(s.toByteArray(Charsets.UTF_8))
+    }
+
+    /** Supervisor PID, read via reflection on the Android Process impl. */
+    fun supervisorPid(): Int {
+        val p = process ?: return -1
+        try {
+            val m = p.javaClass.getMethod("pid")
+            return (m.invoke(p) as Number).toInt()
+        } catch (_: Exception) {
+        }
+        try {
+            val f = p.javaClass.getDeclaredField("pid")
+            f.isAccessible = true
+            return (f.get(p) as Number).toInt()
+        } catch (_: Exception) {
+        }
+        return -1
+    }
+
+    /** Child `x5sh --shell` PID, found through /proc children. */
+    fun shellPid(): Int {
+        val sup = supervisorPid()
+        if (sup <= 0) return -1
+        return try {
+            val txt = File("/proc/$sup/task/$sup/children").readText().trim()
+            txt.split(Regex("\\s+")).firstOrNull()?.toIntOrNull() ?: -1
+        } catch (_: Exception) {
+            -1
+        }
+    }
+
+    /** Current working directory of the running shell, via /proc. */
+    fun currentCwd(): String? {
+        val sup = supervisorPid()
+        if (sup <= 0) return initialDirFile?.absolutePath
+        val child = shellPid()
+        for (pid in listOf(child, sup)) {
+            if (pid <= 0) continue
+            try {
+                val p = File("/proc/$pid/cwd").canonicalPath
+                if (p.isNotEmpty() && File(p).isDirectory) return p
+            } catch (_: Exception) {
+            }
+        }
+        return initialDirFile?.absolutePath
+    }
+
+    fun historyLines(maxLines: Int = 200): List<String> {
+        return try {
+            val lines = historyPath.readLines(Charsets.UTF_8)
+            if (lines.size <= maxLines) lines else lines.takeLast(maxLines)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Seed shell history for a restored terminal pane (cap 200 lines). */
+    fun seedHistory(lines: List<String>) {
+        if (lines.isEmpty()) return
+        try {
+            val kept = if (lines.size <= 200) lines else lines.takeLast(200)
+            historyPath.writeText(kept.joinToString("\n") + "\n")
+        } catch (_: Exception) {
+        }
     }
 
     /** Send a window size update to the PTY supervisor (control sequence). */

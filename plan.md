@@ -8,7 +8,7 @@ local Linux-style dev environment: terminal, file manager, browser, and
 tiling GUI. It runs AI harnesses and agent tasks, connects to cloud
 workspaces later, and keeps a full local backup so tasks can continue.
 
-See the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans (Phases 7–12).
+See the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans (Phases 8–12).
 
 ## 2. Locked decisions
 
@@ -470,7 +470,7 @@ Exit criteria:
 | M2 | 3 | Tiling GUI and input work (done on real arm64 tablet; see Section 9) |
 | M3 | 4–5 | Browser and file managers work (Phases 4 and 5 done on real arm64 tablet; see Section 9) |
 | M4 | 6 | git, nano, Python, agent CLIs run (done on real arm64 tablet; see Section 9; release `0.6.1-phase6` published) |
-| M5 | 7 | Backup and sync work |
+| M5 | 7 | Backup and sync work (done on real arm64 tablet; see Section 9; `0.7.0-phase7`) |
 | M6 | 8–9 | Agent resume, tuning, test report |
 | M7 | 10–11 | Own-code editing and snapshot self-heal work |
 | M8 | 12 | Final release build with all features |
@@ -780,4 +780,58 @@ Status: complete on the real arm64 tablet (Lenovo TB330FU, Android 14,
   low-RAM devices, provider login in X5, W^X loader dependency on future
   Android policy, low-end Android 8+ device checks.
 - Next: Phase 7 local backup and device sync.
+
+### Phase 7 results (2026-12-29)
+
+Status: complete on the real arm64 tablet (Lenovo TB330FU, Android 14,
+8 GB RAM). Details and evidence: `docs/phase7-report.md`.
+
+- New pure-`std` + `libc` Rust crate `rust/x5-backup/` (`libx5backup.so`
+  472,976 B) with Gear content-defined chunking (16–256 KiB chunks,
+  64-byte window), SHA-256 content-addressed object store under
+  `$X5_HOME/x5-backup` (`X5_BACKUP_DIR` override), snapshot manifests,
+  selectable paths config and millisecond snapshot ids.
+- Commands: `add remove paths snapshot/snap list restore status remote
+  set/show sync [--pull|--push] pull push init help`. Snapshots capture
+  selected files plus `x5-state` (layout/workspaces/tabs, terminal
+  cwd/history, agent metadata) and exclude Linux rootfs + backup store by
+  default. Restore validates manifest paths first, refuses `/`, rootfs and
+  paths outside selection/symlink escapes, restores files atomically, and
+  finalizes local state before asking the app to restore task state.
+- Task state: app control commands `state-dump`/`state-restore`/
+  `backup`/`backup-refresh`; `MainActivity` writes/restores `x5-state` and
+  per-pane terminal history files (`files/history/term-*`,
+  `X5_HISTORY_FILE`), seeds histories on restore; top bar shows compact
+  `bk` status and `BK` detailed notice.
+- Git sync: backup store is a git repo; sync uses Alpine `git` via
+  `X5_LINUX_BIN` to pull/merge/push user-chosen remotes (local/LAN bare
+  repos, GitHub/self-hosted URLs). Immutable chunks + unique snapshot ids
+  merge concurrent devices cleanly; `config` conflicts resolve by path
+  union; other conflicts abort and report files. Local commits occur before
+  network access; failures record `last_sync=error:` while offline changes
+  stay committed, and later successful sync clears it. Local `/sdcard` bare
+  remotes work via automatic global git `safe.directory`.
+- Bugs fixed: proot `/sdcard` dubious ownership; SIGPIPE handling;
+  `latest` sorted fallback after remote pulls; state-restore ordering that
+  killed the restore shell before output/status.
+- Exit criteria verified: host integration test (2 MiB file edit adds only
+  256 KiB; state dump/restore; two-store bare-remote merge/config union;
+  safety refusals; offline error/recovery) and real device release
+  (`0.7.0-phase7`, versionCode 8): delta snapshot 187.4 KiB → 628 B new
+  chunks; file restore; state restore 2 panes + workspace 2 → 1 workspace /
+  1 pane (`state=yes`); two stores synced through bare remote on
+  `/sdcard/Download/x5remote.git` with merged restore containing both
+  devices' files. Screenshots: `docs/screenshots/phase7-*.png`.
+- Measurements (release, terminal-only): APK **5,267,243 B** (SHA-256
+  `714696a3b7572e9220441080965514951d0704c76ef50e2296793ab3079e36f5`,
+  +255,546 B mostly `libx5backup.so`); `classes.dex` 165,876 B raw /
+  82,309 B deflated; cold start 425/404/406 ms (median **406 ms**); PSS
+  **27,432 kB** at terminal prompt. No new GitHub release published;
+  `v0.6.1-phase6` remains latest.
+- Open: `x5sh` arrow-key history line editing (history is captured/seeded),
+  chunk garbage collection/retention policy, manual resolution for non-config
+  merge conflicts, graphical snapshot picker, `X5_BACKUP_DIR` alternate
+  stores not reflected in default top-bar status, low-end Android 8+
+  device checks.
+- Next: Phase 8 AI harness and agent optimizations.
 

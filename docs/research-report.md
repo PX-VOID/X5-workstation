@@ -4,7 +4,7 @@ Date: 2026-12-27
 
 This report gives the Phase 1 measurements and the tool runtime decision.
 
-See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history across all phases, measurements, and future plans (Phases 7–12).
+See also the comprehensive [X5 project report](project-report.md) for full architecture, phase history across all phases, measurements, and future plans (Phases 8–12).
 
 ## 1. Test environment
 

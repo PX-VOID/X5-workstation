@@ -1,6 +1,6 @@
 # X5 Progress Tracker
 
-Updated: 2026-12-28
+Updated: 2026-12-29
 
 ## Overall Project Status
 
@@ -12,14 +12,14 @@ Updated: 2026-12-28
 | 4 | Browser | **Done** (real arm64 tablet, verified `0.4.0-phase4`) | `docs/phase4-report.md`, `docs/screenshots/phase4-*.png` |
 | 5 | File manager | **Done** (real arm64 tablet, verified `0.5.0-phase5`) | `docs/phase5-report.md`, `docs/screenshots/phase5-*.png` |
 | 6 | Tools runtime | **Done** (real arm64 tablet, verified `0.6.1-phase6` release) | `docs/phase6-report.md`, `docs/phase6-1-report.md`, `docs/screenshots/phase6*.png` |
-| 7 | Local backup and device sync | Not started | — |
+| 7 | Local backup and device sync | **Done** (real arm64 tablet, verified `0.7.0-phase7`) | `docs/phase7-report.md`, `docs/screenshots/phase7-*.png` |
 | 8 | AI harness and agent optimizations | Not started | — |
 | 9 | Performance and testing | Not started | — |
 | 10 | Full customization | Not started | — |
 | 11 | Snapshots and self-heal | Not started | — |
 | 12 | Final integration and release | Not started | — |
 
-See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements across all phases, and future plans (Phases 7–12).
+See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements across all phases, and future plans (Phases 8–12).
 
 ## Pickup Audit (2026-12-27 16:50 IST)
 
@@ -128,6 +128,29 @@ Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-
 - [x] Release verification: `git 2.45.4`, `Python 3.12.13`, 3-pane layout restore, forced dark on light-mode Android (`docs/screenshots/phase6-1-release-tools.png`)
 - [x] Wrote `docs/phase6-1-report.md`, updated `README.md`, `plan.md`, `PROGRESS.md`; committed, pushed, and published GitHub release `v0.6.1-phase6` with the APK asset
 
+## Phase 7 — Local backup and device sync
+
+- [x] New pure-`std` + `libc` Rust crate `rust/x5-backup/` (`libx5backup.so` 472,976 B): Gear content-defined chunking (16–256 KiB, 64 B window), SHA-256 content-addressed chunk store, snapshot manifests, selected-path config, millisecond snapshot ids, `latest` sorted fallback
+- [x] Commands: `add remove paths snapshot/snap list restore status remote set/show sync [--pull|--push] pull push init help`; restore `--no-state`, pre-validation of manifest paths, `/` refusal, rootfs/symlink-escape/outside-selection guards; rootfs and backup store excluded by default
+- [x] Task state: `x5-state` (`layout.json`, `terminal-state.json`, `meta.txt`, agent metadata) captured/restored via control server `state-dump`/`state-restore`; restore finalizes files/status before state restore; per-pane terminal history files (`files/history/term-*`, `X5_HISTORY_FILE`) captured and seeded on restore
+- [x] Git sync: backup store is a git repo; Alpine `git` through `X5_LINUX_BIN`; bare local/LAN/remote URLs + user-managed GitHub/self-hosted remotes; pull/merge/push, config union merge, manual conflict reporting, offline local commit + `last_sync=error:` recording/recovery; auto global `safe.directory` for proot `/sdcard` remotes
+- [x] Shell commands `backup`, `sync`, `x5backup`, `x5 backup ...`, `x5 sync ...`; top-bar compact `bk` sync status + `BK` detailed notice; `versionCode 8` / `0.7.0-phase7`
+- [x] Host integration tests (`/tmp/opencode/test_backup.sh`): 2 MiB delta edit adds only 256 KiB; state dump/restore; two-store bare remote sync/merge/config union; unsafe manifest/path/root/outside-selection refusals; offline error + recovery — all pass; `cargo test` workspace passes
+- [x] Device verification (TB330FU, release): snapshot delta 187.4 KiB → 628 B new chunks; file restore; task state restore (2 panes + workspace 2 → 1 workspace/1 pane, `state=yes`); two stores + bare remote `/sdcard/Download/x5remote.git` with Alpine git merge both devices' files; top-bar status; release snapshot/sync/restore smoke
+- [x] Screenshots `docs/screenshots/phase7-backup-status.png`, `phase7-restore.png`, `phase7-state-restore.png`, `phase7-sync.png`; `docs/phase7-report.md` written; `plan.md`, `README.md`, `PROGRESS.md`, `docs/project-report.md`, `docs/test-matrix.md`, `docs/commands-minimal.md` updated
+- [x] Measurements (release): APK **5,267,243 B** (SHA-256 `714696a3b7572e9220441080965514951d0704c76ef50e2296793ab3079e36f5`, +255,546 B from `libx5backup.so`); cold start terminal-only 425/404/406 ms (median **406 ms**); PSS **27,432 kB** at terminal prompt
+- [x] No new GitHub release published (`v0.6.1-phase6` remains latest); Phase 7 committed and pushed
+
+### Phase 7 Device Verification (TB330FU, 2026-12-29)
+
+- [x] Release APK installed, `versionCode=8`, `versionName=0.7.0-phase7`
+- [x] `backup add /sdcard/Download/x5p7`, `backup snapshot`, `backup list`, `backup status`: 2 snapshots with `state=yes`; delta snapshot added 628 B / saved 187.0 KiB
+- [x] Removed file then `backup restore latest --no-state`; file content restored (`release check change`)
+- [x] Disturbed layout to 2 panes + workspace 2, `backup restore latest`: back to 1 workspace / 1 pane with `state=yes`; `x5-state` and `files/history` written
+- [x] Two stores (`X5_BACKUP_DIR`) + bare remote on `/sdcard/Download/x5remote.git`: push/pull/merge with Alpine git; restored merged snapshot contains shared, device A and device B files; remote log shows merge + sync commits; store clean
+- [x] Top bar `bk N snap ... sync ok` and `BK` detail; release smoke of snapshot/sync/restore
+- [x] Screenshots and measurements recorded in `docs/phase7-report.md`
+
 ## Session Log
 
 - **2026-12-27 16:50** — Audited repo, timestamps, code, and TB330FU device state. Found Phase 4 code already implemented and installed (`0.4.0-phase4`), pending hardening, complete device verification, screenshots, measurements, and documentation. Created `PROGRESS.md`.
@@ -144,3 +167,4 @@ Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-
 - **2026-12-28 20:20** — Installed and verified git 2.45.4 (HTTPS clone/commit/branch/local bare-remote push/pull), nano 8.0 (interactive edit/save), Python 3.12.13 (script output + file write) in X5 terminal panes. Removed Claude Code/freebuff per lightweight requirement; installed OpenCode 1.19.6 standalone musl and removed node/npm/duplicate glibc package/caches; OpenCode TUI answered a prompt using its built-in free model.
 - **2026-12-28 20:55** — Final clean build (`6,134,311 B`, `0.6.0-phase6`); measured cold start (median 725 ms), terminal-prompt memory (~39.0 MB PSS, 3 processes), guest startup and storage; copied 5 screenshots; wrote `docs/phase6-report.md` and updated `plan.md`, `README.md`, `PROGRESS.md`. Phase 6 committed and pushed.
 - **2026-12-28 21:25** — Phase 6.1: forced dark theme + WebView dark mode + readable colors verified with Android night mode off; release R8/shrink build with WebP icons and dropped test lib (`5,011,697 B`, `0.6.1-phase6`, versionCode 7); terminal draw buffer + `apply()` layout saves; release benchmark (cold start median 347 ms terminal-only, PSS ~27.1 MB); cleaned guest caches; wrote `docs/phase6-1-report.md`, updated docs, and published GitHub release `v0.6.1-phase6`.
+- **2026-12-29 11:55** — Phase 7 complete: implemented `rust/x5-backup` (CDC chunk store, snapshots, state capture/restore, git sync, safety guards), wired shell commands, per-pane history, and top-bar status; fixed proot `/sdcard` git safe.directory, SIGPIPE, latest-snapshot sorting, and state-restore ordering bugs. Verified host integration suite and real TB330FU release build (`0.7.0-phase7`, versionCode 8): delta savings, file/state restore, two-store git sync via bare remote on `/sdcard`, top bar status. Release APK 5,267,243 B, cold start median 406 ms, PSS ~27.4 MB; wrote `docs/phase7-report.md`, 4 screenshots, updated docs; committed and pushed without a new GitHub release.
