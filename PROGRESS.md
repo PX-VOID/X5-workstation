@@ -14,7 +14,7 @@ Updated: 2026-12-30
 | 6 | Tools runtime | **Done** (real arm64 tablet, verified `0.6.1-phase6` release) | `docs/phase6-report.md`, `docs/phase6-1-report.md`, `docs/screenshots/phase6*.png` |
 | 7 | Local backup and device sync | **Done** (real arm64 tablet, verified `0.7.0-phase7`) | `docs/phase7-report.md`, `docs/screenshots/phase7-*.png` |
 | 8 | AI harness and agent optimizations | **Done** (real arm64 tablet, verified `0.8.0-phase8` release) | `docs/phase8-report.md`, `docs/screenshots/phase8-*.png` |
-| 9 | Performance and testing | Not started | — |
+| 9 | Performance and testing | **Done on TB330FU (T5)**; low-end Android 8+ matrix open | `docs/phase9-report.md`, `docs/user-help.md`, `docs/screenshots/phase9-*.png` |
 | 10 | Full customization | Not started | — |
 | 11 | Snapshots and self-heal | Not started | — |
 | 12 | Final integration and release | Not started | — |
@@ -181,6 +181,19 @@ Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-
 - [x] Storage (both installed): OpenCode 209.0 MB + config 14.3 MB, Freebuff 133.9 MB + config 7.5 KB, agents 14 KB; `/root` 354.8 MB
 - [x] Release cold start 393/389/392 ms (median 392 ms); PSS 26,122–26,266 kB at terminal prompt; 3 processes
 
+## Phase 9 — Performance and testing
+
+- [x] Shell line editor (`rust/x5-shell/src/lineedit.rs` + `main.rs`): PTY edit/cooked mode switching, Emacs-style cursor/word editing, kill operations (`Ctrl+W/U/K`, `Alt+D/Backspace`), history recall with draft, 200-entry cap, per-pane history file, `Esc` timeout, UTF-8 input; 5 unit tests pass
+- [x] Terminal escape codes (`TerminalView.kt`): reverse video (`SGR 7/27`), save/restore cursor attributes, real tab stops (`ESC H`, `CSI g`, `CSI I/Z`), `CSI a/e/``/I/Z`, `ESC Z` reply, ignore private SGR, cursor clamp
+- [x] Input fixes: `Ctrl+Left/Right` word movement, `Ctrl+Del`, `Alt+Backspace/Del/Enter/letter`, vertical touch scroll direction
+- [x] Device verification on TB330FU release `0.9.0-phase9` (versionCode 10): line editing cursor, history recall/append, `Ctrl+C`, `Ctrl+L`, reverse video (`docs/screenshots/phase9-lineedit.png`, `phase9-history.png`, `phase9-reverse.png`); 3-pane restore and browser/file-manager panes smoke-tested
+- [x] Release verification script `scripts/verify-release.sh`: APK size budget, entry audit, version check, optional `--tests` and `--device`; PASS
+- [x] User help `docs/user-help.md`: shortcuts, line editing, commands, browser, file manager, Alpine tools, backup/sync, harnesses/agents, storage paths, troubleshooting
+- [x] Measurements (release `0.9.0-phase9`): APK **5,518,772 B** (SHA-256 `d0449ffb64883b48b84f4b1a862d3051c086666df38134cba308aca1479c34c7`, +6,332 B); `classes.dex` 175,668 B raw / 87,057 B deflated; cold start 421/454/419 ms (median **421 ms**); terminal-only PSS **25,627 kB** / RSS **135,492 kB** (3 processes); terminal+browser home PSS 70,820 kB; +file manager PSS 73,983 kB; restored 3-pane launch 1,256 ms
+- [ ] Low-end Android 8–11 real arm64 devices (T1–T4): unavailable; full device matrix criterion stays open
+- [x] `docs/phase9-report.md` written; `plan.md`, `README.md`, `PROGRESS.md`, `docs/project-report.md` updated
+- Open: battery profiling not done; exact size/RAM/startup budgets for low-end devices need user agreement; wrapped long-line editing and `Tab` completion not implemented
+
 ## Session Log
 
 - **2026-12-27 16:50** — Audited repo, timestamps, code, and TB330FU device state. Found Phase 4 code already implemented and installed (`0.4.0-phase4`), pending hardening, complete device verification, screenshots, measurements, and documentation. Created `PROGRESS.md`.
@@ -198,4 +211,5 @@ Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-
 - **2026-12-28 20:55** — Final clean build (`6,134,311 B`, `0.6.0-phase6`); measured cold start (median 725 ms), terminal-prompt memory (~39.0 MB PSS, 3 processes), guest startup and storage; copied 5 screenshots; wrote `docs/phase6-report.md` and updated `plan.md`, `README.md`, `PROGRESS.md`. Phase 6 committed and pushed.
 - **2026-12-28 21:25** — Phase 6.1: forced dark theme + WebView dark mode + readable colors verified with Android night mode off; release R8/shrink build with WebP icons and dropped test lib (`5,011,697 B`, `0.6.1-phase6`, versionCode 7); terminal draw buffer + `apply()` layout saves; release benchmark (cold start median 347 ms terminal-only, PSS ~27.1 MB); cleaned guest caches; wrote `docs/phase6-1-report.md`, updated docs, and published GitHub release `v0.6.1-phase6`.
 - **2026-12-29 11:55** — Phase 7 complete: implemented `rust/x5-backup` (CDC chunk store, snapshots, state capture/restore, git sync, safety guards), wired shell commands, per-pane history, and top-bar status; fixed proot `/sdcard` git safe.directory, SIGPIPE, latest-snapshot sorting, and state-restore ordering bugs. Verified host integration suite and real TB330FU release build (`0.7.0-phase7`, versionCode 8): delta savings, file/state restore, two-store git sync via bare remote on `/sdcard`, top bar status. Release APK 5,267,243 B, cold start median 406 ms, PSS ~27.4 MB; wrote `docs/phase7-report.md`, 4 screenshots, updated docs; committed, pushed, and published GitHub release `v0.7.0-phase7`.
+- **2026-12-30 13:20** — Phase 9 (TB330FU part): completed shell line editor and terminal escape/input fixes from the previous session, verified them on TB330FU release `0.9.0-phase9` (line editing, history, `Ctrl+C/L`, reverse video, 3-pane restore), measured cold start (median 421 ms) and PSS (25.6 MB terminal-only; 73.98 MB with browser + file manager), wrote `scripts/verify-release.sh` (PASS with `--tests --device`), `docs/user-help.md`, `docs/phase9-report.md`, and updated `plan.md`, `README.md`, `PROGRESS.md`, `docs/project-report.md`. Low-end Android 8+ device matrix and battery profiling remain open.
 - **2026-12-30 09:35** — Phase 8 complete: implemented `rust/x5-agent` (optional harness registry/installers for OpenCode, Freebuff via private glibc, Luna stub/custom manifests; detached task runner with JSON metadata/logs, auto-resume, RAM-tuned RSS soft/hard limits, CPU nice throttle, per-task flock), wired app/shell/terminal env and state capture/restore, and fixed SIGPIPE, SELinux alive check, notice timing, wrapper preservation, and CPU% scaling. Verified host workspace tests and TB330FU release `0.8.0-phase8` (versionCode 9): OpenCode TUI/headless, Freebuff doctor 7/7, force-stop resume, 310 MB hard-limit kill, CPU/soft nice +19, state dump/restore, harness storage. Final release APK 5,512,440 B (SHA-256 `ebe8b279fef01e522e344c7d2b2f8e66b17c6db26d3a72e5e42e68ea5e043643`), cold start median 392 ms, PSS 26,122–26,266 kB; wrote `docs/phase8-report.md`, 9 screenshots, updated all docs; committed, pushed, published GitHub release `v0.8.0-phase8`.

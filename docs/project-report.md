@@ -3,7 +3,7 @@
 Date: 2026-12-30
 Repository: https://github.com/PX-VOID/X5-workstation
 Latest public release: `v0.8.0-phase8` (versionCode 9, versionName `0.8.0-phase8`)
-Current working tree: Phase 8 complete and released; Phase 9 next
+Current working tree: Phase 9 done on TB330FU (`0.9.0-phase9`, versionCode 10); low-end Android 8+ matrix open; Phase 10 next (not yet released)
 
 This is the comprehensive reference report for X5: what the project is, how
 it works, why the main pieces were built the way they are, how the work was
@@ -1568,6 +1568,24 @@ matrix; user help documentation.
 **Exit criteria:** build passes the whole device matrix; agreed size/RAM
 budgets met; known critical bugs fixed/documented.
 
+**Status (2026-12-30):** TB330FU (T5) work done as `0.9.0-phase9`; low-end
+T1–T4 hardware still unavailable. See `docs/phase9-report.md` and
+`docs/user-help.md`. Delivered: shell line editor (`lineedit.rs`) with
+history/editing keys and host tests; terminal reverse video, saved cursor
+attributes, real tab stops, CSI/ESC gaps, Alt/Ctrl/Delete key mappings and
+touch scroll direction fix; `scripts/verify-release.sh` (APK budget/entry
+audit/version, optional `cargo test` and device smoke, PASS); complete user
+help. Measurements (release, `0.9.0-phase9`): APK 5,518,772 B (SHA-256
+`d0449ffb64883b48b84f4b1a862d3051c086666df38134cba308aca1479c34c7`),
+`classes.dex` 175,668 B raw / 87,057 B deflated, 10 native libs; cold start
+421/454/419 ms (median 421 ms, terminal-only); PSS/RSS 25,627 kB /
+135,492 kB (3 processes) terminal-only; 70,820 kB PSS terminal + browser
+home; 73,983 kB PSS with file manager; restored 3-pane launch 1,256 ms;
+battery not measured. Provisional budgets: APK ≤ 6,000,000 B, idle terminal
+PSS ≤ 64 MB (stretch ≤ 32 MB), cold start ≤ 1,000 ms. Open: low-end
+T1–T4 devices, battery profiling, agreed low-end budgets, wrapped long-line
+editing/Tab completion.
+
 ### Phase 10 — Full customization
 
 **Goal:** users can customize X5 extensively while using X5.
@@ -1829,6 +1847,8 @@ These are genuinely undecided or need future work/data:
 | `docs/phase6-1-report.md` | R8 release optimization, WebP, dark mode, release |
 | `docs/phase7-report.md` | Versioned backup store, task state, git sync, measurements |
 | `docs/phase8-report.md` | Optional harness registry, agent tasks, resume, RSS/CPU limits, measurements |
+| `docs/phase9-report.md` | Performance, terminal/input fixes, release verification, measurements, device matrix |
+| `docs/user-help.md` | User help: shortcuts, terminal editing, commands, sync, harnesses, troubleshooting |
 | `docs/test-matrix.md` | Device classes and checks |
 | `docs/commands-minimal.md` | Shell built-ins, `x5` commands, core commands, runtime tools |
 | `vendor/README.md` | Vendored binaries, licenses, SHA-256 |
@@ -1855,6 +1875,7 @@ In `docs/screenshots/`:
 - Phase 8: `phase8-status.png`, `phase8-tools.png`, `phase8-harnesses.png`,
   `phase8-freebuff.png`, `phase8-opencode-tui.png`, `phase8-resume.png`,
   `phase8-limits.png`, `phase8-cpu.png`, `phase8-storage.png`
+- Phase 9: `phase9-lineedit.png`, `phase9-history.png`, `phase9-reverse.png`
 
 ### 16.3 Latest release details
 

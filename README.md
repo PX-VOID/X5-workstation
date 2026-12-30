@@ -70,7 +70,7 @@ workspace:
 | 6 | Tools runtime (`git`, `nano`, Python, agent CLIs) | ✅ Done · `0.6.1-phase6` (release) |
 | 7 | Local backup and device sync | ✅ Done · `0.7.0-phase7` (release) |
 | 8 | AI harness and agent optimizations | ✅ Done · `0.8.0-phase8` (release) |
-| 9 | Performance and testing | ⏳ Next |
+| 9 | Performance and testing | ✅ Done on TB330FU (T5) · `0.9.0-phase9`; low-end Android 8+ matrix open |
 | 10 | Full in-app customization | Planned |
 | 11 | Snapshots and self-heal | Planned |
 | 12 | Final integration and release | Planned |
@@ -213,6 +213,17 @@ adb shell am start -W -n dev.x5.app/.MainActivity
 storage, tap **Grant Storage** in the file manager and allow all-files
 access. No root, ADB (at runtime), or Shizuku is needed.
 
+### Release verification
+
+```sh
+. scripts/env.sh
+./scripts/verify-release.sh --tests --device
+```
+
+Checks APK size budget (default 6,000,000 B), required/forbidden entries,
+package/version/minSdk, host Rust unit tests, and a device launch/PSS/crash
+smoke test.
+
 ### Host shell check
 
 ```sh
@@ -237,6 +248,9 @@ X5_CORE_BIN="$PWD/rust/target/release/x5core" \
 
 **Shell and control**
 
+- Interactive line editing and 200-entry history work at the prompt:
+  arrows, `Home/End`, `Ctrl+A/E/B/F/K/U/W/L`, `Alt+B/F/D/Backspace`,
+  `Ctrl+Left/Right`, `Up/Down` history recall (see `docs/user-help.md`).
 - POSIX sh: pipes, `&& || ; &`, redirection, variables, `$( )`, arithmetic,
   globbing, `for`, `while`, `if`, `{ }`, `( )`, functions are not included.
 - Built-ins: `cd pwd export unset exit echo test [ true false . source set
@@ -350,10 +364,13 @@ On a Lenovo TB330FU (Android 14, arm64, 8 GB RAM):
 | 6.1 — optimized + forced dark | **release** | **5.01 MB** | **347 ms** | **~27.1 MB** |
 | 7 — backup + git sync | **release** | **5.27 MB** | **406 ms** | **~27.4 MB** |
 | 8 — AI harnesses + agents | **release** | **5.26 MB** | **392 ms** | **~26.2 MB** |
+| 9 — line editor, terminal/input fixes | **release** | **5.26 MB** | **421 ms** | **~25.6 MB** |
 
 WebView memory dominates when browser panes are open (a restored 3-pane
-terminal + WebView + file manager layout started in ~704 ms median). Phase
-8's ~26.2 MB figure is the app + terminal shell helper at a prompt;
+terminal + WebView + file manager layout started in ~704 ms median; Phase 9
+measured 70.8 MB PSS with terminal + browser home, 74.0 MB with the file
+manager added, and 1,256 ms launch for the restored 3-pane layout). Phase
+8/9's ~26 MB figure is the app + terminal shell helper at a prompt;
 on-demand tools add their own processes (Python ~7 MB PSS; OpenCode
 `--version` 77–84 MB, headless run 557–564 MB, interactive TUI ~610–724 MB
 after a reply; Freebuff `--version` 107 MB, `doctor` 155 MB). On-device
@@ -376,6 +393,8 @@ phase are in the reports below.
 | [`docs/phase6-1-report.md`](docs/phase6-1-report.md) | Release shrinking, WebP icons, performance, forced dark mode |
 | [`docs/phase7-report.md`](docs/phase7-report.md) | Versioned backup store, task state, git device sync, measurements |
 | [`docs/phase8-report.md`](docs/phase8-report.md) | Optional harness registry/installers, agent tasks, resume, RSS/CPU limits, measurements |
+| [`docs/phase9-report.md`](docs/phase9-report.md) | Performance, terminal/input fixes, release verification, measurements, device matrix |
+| [`docs/user-help.md`](docs/user-help.md) | User help: shortcuts, terminal editing, commands, sync, harnesses, troubleshooting |
 | [`docs/test-matrix.md`](docs/test-matrix.md) | Device classes and per-phase checks |
 | [`docs/commands-minimal.md`](docs/commands-minimal.md) | Shell, core command, and `x5` reference |
 
@@ -388,8 +407,9 @@ phase are in the reports below.
 3. **AI-ready harnesses and agents** — done in Phase 8: optional
    OpenCode/Freebuff/Luna-ready harnesses, detached resumable tasks, and
    RSS/CPU limits.
-4. **Performance and testing** — next: low-end device matrix, hardening,
-   budgets, user help.
+4. **Performance and testing** — done on TB330FU in Phase 9: terminal
+   escape/input fixes, shell line editor, `verify-release.sh`, user help; low-end
+   Android 8+ device matrix still open.
 5. **Customization and self-heal** — edit X5 from inside X5, snapshot before
    changes, boot back to the last good state.
 

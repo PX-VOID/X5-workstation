@@ -117,17 +117,22 @@ class TerminalView(context: Context) : View(context) {
     private var cy = 0
     private var savedCx = 0
     private var savedCy = 0
+    private var savedFg = DEFAULT_FG
+    private var savedBg = DEFAULT_BG
+    private var savedBold = false
+    private var savedReverse = false
     private var scrollTop = 0
     private var scrollBottom = rows - 1
     private var cursorVisible = true
     private var appCursorKeys = false
     private var autoWrap = true
     private var bracketedPaste = false
-    private val tabStops = BooleanArray(cols) { it % 8 == 0 }
+    private var tabStops = BooleanArray(cols) { it % 8 == 0 }
 
     private var curFg = DEFAULT_FG
     private var curBg = DEFAULT_BG
     private var curBold = false
+    private var curReverse = false
 
     private var scrollOffset = 0
 
@@ -270,8 +275,15 @@ class TerminalView(context: Context) : View(context) {
         }
         val line = activeLine(cy)
         line.chars[cx] = ch
-        line.fg[cx] = if (curBold && curFg in 0..7) curFg + 8 else curFg
-        line.bg[cx] = curBg
+        if (curReverse) {
+            val fg = if (curBg == DEFAULT_BG) BG_COLOR else colorOf(curBg, false)
+            val bg = if (curFg == DEFAULT_FG) FG_COLOR else colorOf(curFg, true)
+            line.fg[cx] = fg
+            line.bg[cx] = bg
+        } else {
+            line.fg[cx] = if (curBold && curFg in 0..7) curFg + 8 else curFg
+            line.bg[cx] = curBg
+        }
         cx++
     }
 
@@ -298,10 +310,12 @@ class TerminalView(context: Context) : View(context) {
         usingAlt = false
         scrollback.clear()
         cx = 0; cy = 0; savedCx = 0; savedCy = 0
+        savedFg = DEFAULT_FG; savedBg = DEFAULT_BG; savedBold = false; savedReverse = false
         scrollTop = 0; scrollBottom = rows - 1
         scrollOffset = 0
-        curFg = DEFAULT_FG; curBg = DEFAULT_BG; curBold = false
+        curFg = DEFAULT_FG; curBg = DEFAULT_BG; curBold = false; curReverse = false
         cursorVisible = true; appCursorKeys = false; autoWrap = true; bracketedPaste = false
+        for (i in tabStops.indices) tabStops[i] = i % 8 == 0
         selActive = false
     }
 
@@ -317,6 +331,10 @@ class TerminalView(context: Context) : View(context) {
         for (l in oldScroll) scrollback.addLast(l.resized(newCols))
         grid = g
         altGrid = a
+        val oldTabs = tabStops
+        val newTabs = BooleanArray(newCols)
+        for (i in 0 until newCols) newTabs[i] = if (i < oldTabs.size) oldTabs[i] else i % 8 == 0
+        tabStops = newTabs
         cols = newCols
         rows = newRows
         scrollTop = 0
@@ -338,15 +356,8 @@ class TerminalView(context: Context) : View(context) {
                     '\n', '\u000b', '\u000c' -> lineFeed()
                     '\b' -> if (cx > 0) cx--
                     '\t' -> {
-                        var next = cols - 1
                         pState = PState.NORMAL
-                        for (t in cx + 1 until cols) {
-                            if (tabStops[t]) {
-                                next = t
-                                break
-                            }
-                        }
-                        cx = next
+                        tabForward()
                     }
                     '\u0007' -> {}
                     else -> {
@@ -372,6 +383,12 @@ class TerminalView(context: Context) : View(context) {
                     'D' -> { lineFeed(); pState = PState.NORMAL }
                     'M' -> { reverseIndex(); pState = PState.NORMAL }
                     'E' -> { cx = 0; lineFeed(); pState = PState.NORMAL }
+                    'H' -> { if (cx in 0 until cols) tabStops[cx] = true; pState = PState.NORMAL }
+                    'Z' -> {
+                        val resp = "\u001b[?6c"
+                        onInput?.invoke(resp.toByteArray(Charsets.UTF_8))
+                        pState = PState.NORMAL
+                    }
                     'c' -> { resetAll(); pState = PState.NORMAL }
                     '=', '>' -> pState = PState.NORMAL
                     else -> pState = PState.NORMAL
@@ -410,11 +427,19 @@ class TerminalView(context: Context) : View(context) {
     private fun saveCursor() {
         savedCx = cx
         savedCy = cy
+        savedFg = curFg
+        savedBg = curBg
+        savedBold = curBold
+        savedReverse = curReverse
     }
 
     private fun restoreCursor() {
         cx = savedCx.coerceIn(0, cols)
         cy = savedCy.coerceIn(0, rows - 1)
+        curFg = savedFg
+        curBg = savedBg
+        curBold = savedBold
+        curReverse = savedReverse
     }
 
     private fun dispatchCsi(raw: String, final: Char) {
@@ -444,6 +469,11 @@ class TerminalView(context: Context) : View(context) {
             'E' -> { cy = min(rows - 1, cy + p(0, 1)); cx = 0 }
             'F' -> { cy = max(0, cy - p(0, 1)); cx = 0 }
             'G' -> cx = (p(0, 1) - 1).coerceIn(0, cols - 1)
+            'a' -> cx = min(cols, cx + p(0, 1))
+            'e' -> cy = min(rows - 1, cy + p(0, 1))
+            '`' -> cx = (p(0, 1) - 1).coerceIn(0, cols - 1)
+            'I' -> repeat(p(0, 1)) { tabForward() }
+            'Z' -> repeat(p(0, 1)) { tabBackward() }
             'H', 'f' -> {
                 cy = (p(0, 1) - 1).coerceIn(0, rows - 1)
                 cx = (p(1, 1) - 1).coerceIn(0, cols - 1)
@@ -471,7 +501,17 @@ class TerminalView(context: Context) : View(context) {
                 cx = 0
                 cy = 0
             }
-            'm' -> applySgrRaw(raw)
+            'm' -> {
+                if (!raw.startsWith(">") && !raw.startsWith("?") && !raw.startsWith("!")) {
+                    applySgrRaw(raw)
+                }
+            }
+            'g' -> {
+                when (p0(0)) {
+                    0 -> if (cx in 0 until cols) tabStops[cx] = false
+                    3 -> for (i in tabStops.indices) tabStops[i] = false
+                }
+            }
             's' -> saveCursor()
             'u' -> restoreCursor()
             'h' -> setModes(private, params, true)
@@ -500,6 +540,28 @@ class TerminalView(context: Context) : View(context) {
             }
             else -> {}
         }
+    }
+
+    private fun tabForward() {
+        var next = cols - 1
+        for (t in cx + 1 until cols) {
+            if (tabStops[t]) {
+                next = t
+                break
+            }
+        }
+        cx = next
+    }
+
+    private fun tabBackward() {
+        var prev = 0
+        for (t in cx - 1 downTo 0) {
+            if (tabStops[t]) {
+                prev = t
+                break
+            }
+        }
+        cx = prev
     }
 
     private fun applySgrRaw(raw: String) {
@@ -538,18 +600,20 @@ class TerminalView(context: Context) : View(context) {
 
     private fun applySgr(params: List<Int>) {
         if (params.isEmpty()) {
-            curFg = DEFAULT_FG; curBg = DEFAULT_BG; curBold = false
+            curFg = DEFAULT_FG; curBg = DEFAULT_BG; curBold = false; curReverse = false
             return
         }
         var i = 0
         while (i < params.size) {
             val v = params[i]
             when {
-                v == 0 -> { curFg = DEFAULT_FG; curBg = DEFAULT_BG; curBold = false }
+                v == 0 -> { curFg = DEFAULT_FG; curBg = DEFAULT_BG; curBold = false; curReverse = false }
                 v == 1 -> curBold = true
                 v == 2 || v == 3 -> {}
-                v == 4 || v == 21 || v == 24 || v == 27 || v == 53 || v == 55 -> {}
+                v == 4 || v == 21 || v == 24 || v == 53 || v == 55 -> {}
+                v == 7 -> curReverse = true
                 v == 22 -> curBold = false
+                v == 27 -> curReverse = false
                 v == 39 -> curFg = DEFAULT_FG
                 v == 49 -> curBg = DEFAULT_BG
                 v in 30..37 -> curFg = v - 30
@@ -798,9 +862,10 @@ class TerminalView(context: Context) : View(context) {
 
         // Cursor block.
         if (cursorVisible && scrollOffset == 0) {
-            val cr = if (usingAlt) cy else cy
+            val cr = cy
             if (cr in 0 until rows && cx in 0 until cols) {
-                val x = padLeft + cx * cellW
+                val cursorCol = min(cx, cols - 1)
+                val x = padLeft + cursorCol * cellW
                 val y = padTop + cr * cellH
                 bgPaint.color = CURSOR_COLOR
                 canvas.drawRect(
@@ -808,7 +873,7 @@ class TerminalView(context: Context) : View(context) {
                     (x + cellW).toFloat(), (y + cellH).toFloat(), bgPaint
                 )
                 val line = if (usingAlt) altGrid.getOrNull(cr) else grid.getOrNull(cr)
-                val ch = lineChar(line, cx)
+                val ch = lineChar(line, cursorCol)
                 if (ch != ' ' && ch != '\u0000') {
                     paint.color = BG_COLOR
                     drawChars[0] = ch
@@ -861,6 +926,7 @@ class TerminalView(context: Context) : View(context) {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val ctrl = event.isCtrlPressed
         val shift = event.isShiftPressed
+        val alt = event.isAltPressed
 
         // Copy / paste shortcuts.
         if (ctrl && shift) {
@@ -882,6 +948,36 @@ class TerminalView(context: Context) : View(context) {
         }
         if (shift && keyCode == KeyEvent.KEYCODE_PAGE_DOWN) {
             scrollByLines(rows / 2)
+            return true
+        }
+
+        // Ctrl+Left/Right: readline word movement.
+        if (ctrl && keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+            emitString("\u001b[1;5D")
+            return true
+        }
+        if (ctrl && keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            emitString("\u001b[1;5C")
+            return true
+        }
+        if (ctrl && keyCode == KeyEvent.KEYCODE_DEL) {
+            emitByte(0x17)
+            return true
+        }
+        if (ctrl && keyCode == KeyEvent.KEYCODE_FORWARD_DEL) {
+            emitString("\u001bd")
+            return true
+        }
+        if (alt && !ctrl && keyCode == KeyEvent.KEYCODE_DEL) {
+            emitString("\u001b\u007f")
+            return true
+        }
+        if (alt && !ctrl && keyCode == KeyEvent.KEYCODE_FORWARD_DEL) {
+            emitString("\u001bd")
+            return true
+        }
+        if (alt && !ctrl && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            emitString("\u001b\r")
             return true
         }
 
@@ -986,7 +1082,7 @@ class TerminalView(context: Context) : View(context) {
         if (unicode != 0) {
             val ch = unicode.toChar()
             if (ch >= ' ') {
-                emitString(ch.toString())
+                emitString((if (alt && !ctrl) "\u001b" else "") + ch)
                 return true
             }
         }
@@ -1209,7 +1305,7 @@ class TerminalView(context: Context) : View(context) {
                             scrolling = true
                             scrollStartOffset = scrollOffset
                         }
-                        val lines = ((lastY - event.y) / cellH).toInt()
+                        val lines = ((event.y - lastY) / cellH).toInt()
                         if (lines != 0) {
                             scrollByLines(lines)
                             lastY = event.y

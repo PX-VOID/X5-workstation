@@ -227,6 +227,7 @@ impl Shell {
             ignore_sig(libc::SIGTTOU);
             ignore_sig(libc::SIGTTIN);
             ignore_sig(libc::SIGTSTP);
+            ignore_sig(libc::SIGQUIT);
             ignore_sig(libc::SIGPIPE);
         } else {
             self.interactive = false;

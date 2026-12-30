@@ -355,6 +355,10 @@ Exit criteria:
 
 ### Phase 9 — Performance and testing
 
+Status: **done on TB330FU (T5); low-end Android 8+ matrix open**
+(2026-12-30, `0.9.0-phase9`). Details: `docs/phase9-report.md`,
+`docs/user-help.md`.
+
 Goal: Hardening and measuring the full build before the grand feature.
 
 Tasks:
@@ -477,7 +481,7 @@ Exit criteria:
 | M3 | 4–5 | Browser and file managers work (Phases 4 and 5 done on real arm64 tablet; see Section 9) |
 | M4 | 6 | git, nano, Python, agent CLIs run (done on real arm64 tablet; see Section 9; release `0.6.1-phase6` published) |
 | M5 | 7 | Backup and sync work (done on real arm64 tablet; see Section 9; `0.7.0-phase7`) |
-| M6 | 8–9 | Agent harness/resume/limits done in Phase 8 (`0.8.0-phase8`); performance and test report pending Phase 9 |
+| M6 | 8–9 | Agent harness/resume/limits done in Phase 8 (`0.8.0-phase8`); Phase 9 done on TB330FU (`0.9.0-phase9`, `docs/phase9-report.md`), low-end Android 8+ device matrix still open |
 | M7 | 10–11 | Own-code editing and snapshot self-heal work |
 | M8 | 12 | Final release build with all features |
 
@@ -905,4 +909,42 @@ Status: complete on the real arm64 tablet (Lenovo TB330FU, Android 14,
   Luna adapter awaits Luna binary/package; agent UI is top-bar status + CLI;
   low-end Android 8+ device checks remain for Phase 9.
 - Next: Phase 9 performance and testing.
+
+### Phase 9 results (2026-12-30, TB330FU part)
+
+Status: done on the real arm64 tablet (Lenovo TB330FU, Android 14, 8 GB
+RAM); low-end Android 8–11 first-test hardware remains unavailable. Details:
+`docs/phase9-report.md` and `docs/user-help.md`.
+
+- Shell line editor (`rust/x5-shell/src/lineedit.rs`): shell switches its PTY
+  between edit (raw/no-echo) and cooked mode around each prompt; arrow keys,
+  `Home/End`, `Ctrl+A/E/B/F/K/U/W`, `Alt+B/F/D/Backspace`, `Delete`, UTF-8,
+  history Up/Down with draft restore, 200-entry cap, per-pane history file;
+  5 unit tests pass.
+- Terminal view: reverse video (`SGR 7/27`) and saved cursor attributes, real
+  tab stops (`ESC H`, `TBC`, `CHT`, `CBT`), `CSI a/e/``/I/Z`, `ESC Z` reply,
+  ignore private SGR forms, right-margin cursor clamp; key mapping for
+  `Ctrl+Left/Right`, `Ctrl+Del`, `Alt+*`, and vertical touch scroll direction
+  fix.
+- Device verified on release `0.9.0-phase9` (versionCode 10): line editing,
+  history recall/append, `Ctrl+C`, `Ctrl+L`, reverse video; screenshots
+  `docs/screenshots/phase9-{lineedit,history,reverse}.png`.
+- Repeatable checks: `scripts/verify-release.sh` (APK size budget, required/
+  forbidden entry audit, version/minSdk via `aapt2`, optional host `cargo
+  test --workspace` and device launch/smoke). PASS with `--tests --device`.
+- User help `docs/user-help.md` covers first start, panes/workspaces,
+  terminal line editing, shell and `x5` commands, browser, file managers,
+  Alpine tools, backup/sync, harnesses and agent tasks/limits, storage
+  paths, troubleshooting.
+- Measurements (release): APK **5,518,772 B** (SHA-256
+  `d0449ffb64883b48b84f4b1a862d3051c086666df38134cba308aca1479c34c7`,
+  +6,332 B over Phase 8); `classes.dex` 175,668 B raw / 87,057 B deflated;
+  cold start 421/454/419 ms (median **421 ms**); terminal-only PSS
+  **25,627 kB** / RSS **135,492 kB** (3 processes); terminal+browser home
+  70,820 kB PSS; +file manager 73,983 kB PSS; restored 3-pane launch
+  1,256 ms.
+- Open: low-end T1–T4 real hardware, battery profiling, agreed low-end
+  budgets, wrapped-long-line editing/Tab completion, shell functions/case/
+  heredocs.
+- Next: Phase 10 full customization.
 
