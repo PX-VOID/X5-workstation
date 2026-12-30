@@ -76,7 +76,8 @@ These come from the proot Alpine userland, not from the Rust core set:
 - `git`
 - `nano`
 - `python3`
-- `node` (for agent CLIs)
+- `apk`/other Alpine tools installed with `apk add`
+- `node` (if installed on demand for a tool)
 
 The core commands above do not depend on the Alpine userland.
 
@@ -104,8 +105,8 @@ The store lives in `$X5_HOME/x5-backup` (`X5_BACKUP_DIR` overrides).
 Notes:
 
 - Rootfs and the backup store itself are excluded from snapshots by
-  default; `x5-state` (layout, panes/tabs, terminal cwd/history, agent
-  metadata) is captured alongside selected paths.
+  default; `x5-state` (layout, panes/tabs, terminal cwd/history, agent task
+  metadata/logs) is captured alongside selected paths.
 - Restore refuses `/`, rootfs, unsafe manifest paths, symlink escapes, and
   paths outside the current selection; files are restored atomically.
 - Sync commits locally before network access; failed fetch/push records
@@ -114,4 +115,42 @@ Notes:
   report files. No credentials are bundled; configure Alpine git auth
   inside X5.
 
-See also the comprehensive [X5 project report](project-report.md) for full architecture, phase history, measurements, and future plans (Phases 8–12).
+## Agent harness commands (Phase 8)
+
+`x5agent` runs the Rust `x5-agent` engine (`libx5agent.so`). No harness
+binary or credentials are bundled; harnesses install on demand under
+`linux-home/.x5/harnesses` with configs in `linux-home/.config`.
+Aliases: `x5agent ...`, `agent ...`, `x5 agent ...`, `x5 agents ...`
+(`x5 agent` with no args prints status).
+
+| Command | Purpose |
+|---|---|
+| `x5agent bootstrap` | Create agent/harness/config layout and managed wrappers |
+| `x5agent env [harness]` | Print guest/app harness environment and paths |
+| `x5agent harness list` | List built-in (`opencode`, `freebuff`, `luna`) and custom `harness.json` harnesses |
+| `x5agent harness info <name>` | Show paths, wrapper, config env, status |
+| `x5agent harness env <name>` | Print env for a harness |
+| `x5agent harness preflight [name]` | Check runtime/rootfs/arch/guest tools/config/harness files |
+| `x5agent harness install <name> [--force]` | Download, SHA-256 verify and install harness |
+| `x5agent harness update <name>` | Check/update harness (pinned or `X5_OPENCODE_SHA256` / `X5_FREEBUFF_SHA256`) |
+| `x5agent harness uninstall <name> [--purge]` | Remove harness files; `--purge` also removes its config dir |
+| `x5agent run [--harness NAME] [--title TEXT] [--cwd DIR] [--soft MB] [--hard MB] [--no-resume] [--session ID] [--note TEXT] -- CMD [ARG...]` | Start a detached, resource-limited background task |
+| `x5agent list [--json]` | List tasks with status/RSS/limits/resumes |
+| `x5agent status [id]` | Show task detail, pids, RSS/peak/CPU, exit code |
+| `x5agent log <id> [lines] [--follow]` | Show/follow task stdout/stderr log |
+| `x5agent stop\|kill <id> [--force]` | Terminate task process group |
+| `x5agent resume <id>` / `x5agent resume all [--quiet]` | Explicit resume, or auto-resume stale running/queued tasks (`resume all` also runs at app startup) |
+| `x5agent resume-argv <id> -- CMD [ARG...]` | Set conversation-resume command for a task |
+| `x5agent remove <id>` | Delete task metadata and log |
+
+Limits: defaults by total RAM are RSS soft/hard 200/256 MB (2 GB),
+320/384 MB (3 GB), 400/512 MB (4 GB), 768/1024 MB (6 GB), 1536/2304 MB
+(above 6 GB), max agents 2/3/4. Override per task with `--soft`/`--hard` or
+`X5_AGENT_SOFT_MB`/`X5_AGENT_HARD_MB`; grace with `X5_AGENT_GRACE_SEC` (1–60 s,
+default 5); concurrency with `X5_AGENT_MAX`. Tasks start at nice +10; soft RSS
+limit or CPU >90% for 30 s lowers to nice +19; hard RSS limit sends SIGSTOP,
+waits the grace period, then SIGKILL (`killed_by_limit=true`). No `RLIMIT_AS`.
+Task metadata/logs are under `linux-home/.x5/agents` and `x5-state/agents`;
+backup `state-dump` captures both.
+
+See also the comprehensive [X5 project report](project-report.md) for full architecture, phase history, measurements, and future plans (Phases 9–12).

@@ -28,7 +28,7 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
-const GUEST_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+const GUEST_PATH: &str = "/root/.x5/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
 fn die(msg: &str) -> ! {
     let _ = writeln!(io::stderr(), "x5linux: {}", msg);
@@ -154,6 +154,7 @@ fn build_command(args: &[String]) -> Command {
     }
 
     let term = env::var("TERM").unwrap_or_else(|_| "xterm-256color".to_string());
+    let harness = env::var("X5_HARNESS").unwrap_or_default();
     cmd.arg("/usr/bin/env")
         .arg("-i")
         .arg("HOME=/root")
@@ -162,7 +163,14 @@ fn build_command(args: &[String]) -> Command {
         .arg(format!("PATH={}", GUEST_PATH))
         .arg(format!("TERM={}", term))
         .arg("LANG=C.UTF-8")
-        .arg("SHELL=/bin/sh");
+        .arg("SHELL=/bin/sh")
+        .arg("X5_AGENT_HOME=/root/.x5/agents")
+        .arg("X5_HARNESS_HOME=/root/.x5/harnesses")
+        .arg("XDG_CONFIG_HOME=/root/.config")
+        .arg("XDG_CACHE_HOME=/root/.cache")
+        .arg("XDG_DATA_HOME=/root/.local/share")
+        .arg("XDG_STATE_HOME=/root/.local/state")
+        .arg(format!("X5_HARNESS={}", harness));
 
     if args.is_empty() || args[0] == "--shell" {
         cmd.arg("/bin/sh");

@@ -805,7 +805,14 @@ impl Shell {
                 .get("X5_BACKUP_BIN")
                 .map(|v| !v.is_empty())
                 .unwrap_or(false);
-        if is_builtin(&name) && !x5_backup {
+        let x5_agent = name == "x5"
+            && matches!(cmd_args.first().map(|s| s.as_str()), Some("agent") | Some("agents"))
+            && self
+                .vars
+                .get("X5_AGENT_BIN")
+                .map(|v| !v.is_empty())
+                .unwrap_or(false);
+        if is_builtin(&name) && !x5_backup && !x5_agent {
             // Temporarily apply command assignments.
             let mut saved: Vec<(String, Option<String>)> = Vec::new();
             let persistent = is_special_builtin(&name);
@@ -844,6 +851,22 @@ impl Shell {
                 a.extend(cmd_args[1..].to_vec());
             }
             (bk, a)
+        } else if x5_agent {
+            let agent = self.vars.get("X5_AGENT_BIN").cloned().unwrap_or_default();
+            let mut a = vec![agent.clone()];
+            if cmd_args.len() == 1 {
+                a.push("status".to_string());
+            } else {
+                a.extend(cmd_args[1..].to_vec());
+            }
+            (agent, a)
+        } else if (name == "x5agent" || name == "agent")
+            && self.vars.get("X5_AGENT_BIN").map(|v| !v.is_empty()).unwrap_or(false)
+        {
+            let agent = self.vars.get("X5_AGENT_BIN").cloned().unwrap_or_default();
+            let mut a = vec![agent.clone()];
+            a.extend(cmd_args.clone());
+            (agent, a)
         } else if CORE_APPLETS.contains(&name.as_str()) {
             let core = self.core_bin.to_string_lossy().into_owned();
             let mut a = vec![core.clone(), name.clone()];

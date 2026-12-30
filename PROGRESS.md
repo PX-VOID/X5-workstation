@@ -1,6 +1,6 @@
 # X5 Progress Tracker
 
-Updated: 2026-12-29
+Updated: 2026-12-30
 
 ## Overall Project Status
 
@@ -13,13 +13,13 @@ Updated: 2026-12-29
 | 5 | File manager | **Done** (real arm64 tablet, verified `0.5.0-phase5`) | `docs/phase5-report.md`, `docs/screenshots/phase5-*.png` |
 | 6 | Tools runtime | **Done** (real arm64 tablet, verified `0.6.1-phase6` release) | `docs/phase6-report.md`, `docs/phase6-1-report.md`, `docs/screenshots/phase6*.png` |
 | 7 | Local backup and device sync | **Done** (real arm64 tablet, verified `0.7.0-phase7`) | `docs/phase7-report.md`, `docs/screenshots/phase7-*.png` |
-| 8 | AI harness and agent optimizations | Not started | — |
+| 8 | AI harness and agent optimizations | **Done** (real arm64 tablet, verified `0.8.0-phase8` release) | `docs/phase8-report.md`, `docs/screenshots/phase8-*.png` |
 | 9 | Performance and testing | Not started | — |
 | 10 | Full customization | Not started | — |
 | 11 | Snapshots and self-heal | Not started | — |
 | 12 | Final integration and release | Not started | — |
 
-See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements across all phases, and future plans (Phases 8–12).
+See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements across all phases, and future plans (Phases 9–12).
 
 ## Pickup Audit (2026-12-27 16:50 IST)
 
@@ -151,6 +151,36 @@ Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-
 - [x] Top bar `bk N snap ... sync ok` and `BK` detail; release smoke of snapshot/sync/restore
 - [x] Screenshots and measurements recorded in `docs/phase7-report.md`
 
+## Phase 8 — AI harness and agent optimizations
+
+- [x] New pure-`std` + `libc` Rust crate `rust/x5-agent/` (`libx5agent.so` 459,328 B raw / 240,036 B deflated) wired into build, APK, `x5sh` (`x5agent`, `agent`, `x5 agent`, `x5 agents`), `x5-linux` env, `ShellProcess.applyNativeEnv`, `LinuxRuntime` layout/wrappers
+- [x] Optional harness registry: built-in `opencode`, `freebuff`, `luna` stub + custom `harness.json` discovery; install/update/uninstall/preflight/list/info/env; pinned SHA-256 verification (OpenCode 1.19.6 & 2.6.7, Freebuff 0.2.39, glibc 2.44); nothing bundled in APK/rootfs, no credentials
+- [x] OpenCode: standalone musl install under `linux-home/.x5/harnesses/opencode`, wrapper prefers harness copy with legacy `/root/.local/bin` + `/usr/local/bin` fallback; `--version`, headless `run`, interactive TUI reply on TB330FU
+- [x] Freebuff: glibc/Bun binary + private glibc 2.44 loader/libc under harness dir (fixes Phase 6 Alpine gcompat failure); `preflight`, `--version 0.2.39`, `doctor` 7 checks passed
+- [x] Luna-ready adapter: config `/root/.config/luna`, wrapper/config stub, accepts binary or `harness.json` without core changes
+- [x] Agent-ready guest env: PATH `/root/.x5/bin:/root/.local/bin`, `X5_AGENT_HOME`, `X5_HARNESS_HOME`, `X5_HARNESS`, XDG vars, per-harness config vars
+- [x] Detached task runner: JSON metadata `.x5/agents/*.json`, logs `.x5/agents/logs/*.log`; `run/list/status/log [--follow]/stop/kill/resume/resume-argv/remove`; per-task `flock`; top-bar `ag` summary and `AG` notice; `x5 agent` default status
+- [x] Resume + backup state: `MainActivity` runs `x5agent resume all --quiet` on startup; stale running/queued tasks resume (`resumes: 1`, `attempt=2`); `state-dump`/`state-restore` copy agent metadata + capped log tails (512 KiB)
+- [x] Resource limits: RAM-tuned RSS soft/hard defaults (2 GB 200/256, 3 GB 320/384, 4 GB 400/512, 6 GB 768/1024, >6 GB 1536/2304; max agents 2/3/4), overrides `--soft/--hard` / `X5_AGENT_SOFT_MB` / `X5_AGENT_HARD_MB`; nice +10 start, soft limit nice +19, hard limit SIGSTOP + 5 s grace (`X5_AGENT_GRACE_SEC`) then SIGKILL, CPU >90% for 30 s → nice +19; no `RLIMIT_AS`; fixed CPU percent scaling bug verified host + device
+- [x] Terminal support for harness TUIs: bracketed paste (DECSET 2004), colon-form SGR colors, DCS/APC/PM/SOS skipping in `TerminalView`
+- [x] Host checks: `cargo test --workspace` passes; host limit-kill, resume, SIGPIPE, `--no-resume`, CPU-spin nice +19 verified
+- [x] Device verification on TB330FU with release `0.8.0-phase8` (versionCode 9): harness install/preflight/update/uninstall/purge; OpenCode TUI/headless; Freebuff doctor; detached task force-stop/relaunch resume; hard-limit 310 MB kill under 100 MB cap; soft limit nice +19; CPU spin nice +19; state-dump/restore; app status/AG; legacy fallback
+- [x] Screenshots `docs/screenshots/phase8-{status,tools,harnesses,freebuff,opencode-tui,resume,limits,cpu,storage}.png`; `docs/phase8-report.md` written; `plan.md`, `README.md`, `PROGRESS.md`, `docs/project-report.md`, `docs/test-matrix.md`, `docs/commands-minimal.md` updated
+- [x] Release measurements: APK **5,512,440 B** (SHA-256 `ebe8b279fef01e522e344c7d2b2f8e66b17c6db26d3a72e5e42e68ea5e043643`, +245,197 B mostly `libx5agent.so` 240,036 B deflated); `classes.dex` 174,296 B raw / 86,321 B deflated; 10 native libs; cold start 393/389/392 ms (median **392 ms**); PSS **26,122–26,266 kB** (~26.2 MB, 3 processes) at terminal prompt
+- [x] Committed/pushed; published GitHub release `v0.8.0-phase8` with asset `x5-v0.8.0-phase8-arm64.apk` (5,512,440 B)
+
+### Phase 8 Device Verification (TB330FU, 2026-12-30)
+
+- [x] `x5agent harness install opencode` → 1.19.6 (~209 MB, checksum verified); preflight ok; TUI replied to `hi`; headless `opencode run` completed; `--version` 1.19.6
+- [x] `x5agent harness install freebuff` → 0.2.39 + private glibc 2.44 (~134 MB); preflight loader/libc/binary ok; `freebuff --version` 0.2.39; `freebuff doctor` 7 checks passed
+- [x] OpenCode legacy fallback from rootfs `/usr/local/bin/opencode` verified after temporarily moving harness binary
+- [x] Detached `x5agent run --title release-resume -- sleep 120`; `am force-stop` + relaunch → `resumes: 1`, `attempt=2`, running/alive, top bar `ag 1 run 4M`
+- [x] Hard-limit `--soft 60 --hard 100` 300 MB allocation → `SIGSTOP`/5 s grace/`SIGKILL`, `status: killed`, `peak: 310 MB`, `killed_by_limit: true`
+- [x] CPU spin task → 98–99% for 30 s → log `lowering priority to nice +19`, status `cpu_niced: true`; soft-limit nice +19 confirmed in debug run
+- [x] `state-dump`/`state-restore` agent metadata/logs verified via control channel; top bar `ag none`/running; `x5 agent`/`x5 agents`
+- [x] Storage (both installed): OpenCode 209.0 MB + config 14.3 MB, Freebuff 133.9 MB + config 7.5 KB, agents 14 KB; `/root` 354.8 MB
+- [x] Release cold start 393/389/392 ms (median 392 ms); PSS 26,122–26,266 kB at terminal prompt; 3 processes
+
 ## Session Log
 
 - **2026-12-27 16:50** — Audited repo, timestamps, code, and TB330FU device state. Found Phase 4 code already implemented and installed (`0.4.0-phase4`), pending hardening, complete device verification, screenshots, measurements, and documentation. Created `PROGRESS.md`.
@@ -168,3 +198,4 @@ Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-
 - **2026-12-28 20:55** — Final clean build (`6,134,311 B`, `0.6.0-phase6`); measured cold start (median 725 ms), terminal-prompt memory (~39.0 MB PSS, 3 processes), guest startup and storage; copied 5 screenshots; wrote `docs/phase6-report.md` and updated `plan.md`, `README.md`, `PROGRESS.md`. Phase 6 committed and pushed.
 - **2026-12-28 21:25** — Phase 6.1: forced dark theme + WebView dark mode + readable colors verified with Android night mode off; release R8/shrink build with WebP icons and dropped test lib (`5,011,697 B`, `0.6.1-phase6`, versionCode 7); terminal draw buffer + `apply()` layout saves; release benchmark (cold start median 347 ms terminal-only, PSS ~27.1 MB); cleaned guest caches; wrote `docs/phase6-1-report.md`, updated docs, and published GitHub release `v0.6.1-phase6`.
 - **2026-12-29 11:55** — Phase 7 complete: implemented `rust/x5-backup` (CDC chunk store, snapshots, state capture/restore, git sync, safety guards), wired shell commands, per-pane history, and top-bar status; fixed proot `/sdcard` git safe.directory, SIGPIPE, latest-snapshot sorting, and state-restore ordering bugs. Verified host integration suite and real TB330FU release build (`0.7.0-phase7`, versionCode 8): delta savings, file/state restore, two-store git sync via bare remote on `/sdcard`, top bar status. Release APK 5,267,243 B, cold start median 406 ms, PSS ~27.4 MB; wrote `docs/phase7-report.md`, 4 screenshots, updated docs; committed, pushed, and published GitHub release `v0.7.0-phase7`.
+- **2026-12-30 09:35** — Phase 8 complete: implemented `rust/x5-agent` (optional harness registry/installers for OpenCode, Freebuff via private glibc, Luna stub/custom manifests; detached task runner with JSON metadata/logs, auto-resume, RAM-tuned RSS soft/hard limits, CPU nice throttle, per-task flock), wired app/shell/terminal env and state capture/restore, and fixed SIGPIPE, SELinux alive check, notice timing, wrapper preservation, and CPU% scaling. Verified host workspace tests and TB330FU release `0.8.0-phase8` (versionCode 9): OpenCode TUI/headless, Freebuff doctor 7/7, force-stop resume, 310 MB hard-limit kill, CPU/soft nice +19, state dump/restore, harness storage. Final release APK 5,512,440 B (SHA-256 `ebe8b279fef01e522e344c7d2b2f8e66b17c6db26d3a72e5e42e68ea5e043643`), cold start median 392 ms, PSS 26,122–26,266 kB; wrote `docs/phase8-report.md`, 9 screenshots, updated all docs; committed, pushed, published GitHub release `v0.8.0-phase8`.

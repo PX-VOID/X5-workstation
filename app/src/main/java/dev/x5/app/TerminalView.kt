@@ -122,6 +122,7 @@ class TerminalView(context: Context) : View(context) {
     private var cursorVisible = true
     private var appCursorKeys = false
     private var autoWrap = true
+    private var bracketedPaste = false
     private val tabStops = BooleanArray(cols) { it % 8 == 0 }
 
     private var curFg = DEFAULT_FG
@@ -131,7 +132,7 @@ class TerminalView(context: Context) : View(context) {
     private var scrollOffset = 0
 
     // Parser state.
-    private enum class PState { NORMAL, ESC, SKIP1, CSI, OSC, OSC_ESC }
+    private enum class PState { NORMAL, ESC, SKIP1, CSI, OSC, OSC_ESC, STR_ESC }
     private var pState = PState.NORMAL
     private val csiBuf = StringBuilder()
     private val oscBuf = StringBuilder()
@@ -300,7 +301,7 @@ class TerminalView(context: Context) : View(context) {
         scrollTop = 0; scrollBottom = rows - 1
         scrollOffset = 0
         curFg = DEFAULT_FG; curBg = DEFAULT_BG; curBold = false
-        cursorVisible = true; appCursorKeys = false; autoWrap = true
+        cursorVisible = true; appCursorKeys = false; autoWrap = true; bracketedPaste = false
         selActive = false
     }
 
@@ -365,6 +366,7 @@ class TerminalView(context: Context) : View(context) {
                         oscBuf.setLength(0)
                     }
                     '(', ')', '*', '+', '#', '%' -> pState = PState.SKIP1
+                    'P', '^', '_', 'X' -> pState = PState.STR_ESC
                     '7' -> { saveCursor(); pState = PState.NORMAL }
                     '8' -> { restoreCursor(); pState = PState.NORMAL }
                     'D' -> { lineFeed(); pState = PState.NORMAL }
@@ -397,6 +399,10 @@ class TerminalView(context: Context) : View(context) {
                 } else {
                     pState = PState.OSC
                 }
+            }
+            PState.STR_ESC -> {
+                // DCS/APC/PM/SOS: ignore payload until ST (ESC \).
+                if (c == '\u001b') pState = PState.OSC_ESC
             }
         }
     }
@@ -465,7 +471,7 @@ class TerminalView(context: Context) : View(context) {
                 cx = 0
                 cy = 0
             }
-            'm' -> applySgr(params)
+            'm' -> applySgrRaw(raw)
             's' -> saveCursor()
             'u' -> restoreCursor()
             'h' -> setModes(private, params, true)
@@ -494,6 +500,40 @@ class TerminalView(context: Context) : View(context) {
             }
             else -> {}
         }
+    }
+
+    private fun applySgrRaw(raw: String) {
+        if (raw.isEmpty()) {
+            applySgr(emptyList())
+            return
+        }
+        val out = ArrayList<Int>()
+        for (group in raw.split(';')) {
+            if (group.contains(':')) {
+                val sub = group.split(':').map { it.toIntOrNull() ?: 0 }
+                if (sub.isNotEmpty() && (sub[0] == 38 || sub[0] == 48) && sub.size >= 3) {
+                    val code = sub[0]
+                    val mode = sub[1]
+                    if (mode == 5 && sub.size >= 3) {
+                        out.add(code); out.add(5); out.add(sub[2])
+                    } else if (mode == 2) {
+                        // 38:2::r:g:b (ISO with colorspace) or 38:2:r:g:b
+                        val off = if (sub.size >= 6) 3 else 2
+                        val r = sub.getOrElse(off) { 0 }
+                        val g = sub.getOrElse(off + 1) { 0 }
+                        val b = sub.getOrElse(off + 2) { 0 }
+                        out.add(code); out.add(2); out.add(r); out.add(g); out.add(b)
+                    } else {
+                        out.add(code)
+                    }
+                } else if (sub.isNotEmpty()) {
+                    out.add(sub[0])
+                }
+            } else {
+                out.add(group.toIntOrNull() ?: 0)
+            }
+        }
+        applySgr(out)
     }
 
     private fun applySgr(params: List<Int>) {
@@ -550,6 +590,7 @@ class TerminalView(context: Context) : View(context) {
                     if (on) enterAltScreen() else exitAltScreen()
                 }
                 1048 -> if (on) saveCursor() else restoreCursor()
+                2004 -> bracketedPaste = on
                 else -> {}
             }
         }
@@ -1041,7 +1082,11 @@ class TerminalView(context: Context) : View(context) {
         val text = clip.getItemAt(0).coerceToText(context)?.toString() ?: return
         if (text.isEmpty()) return
         val normalized = text.replace("\r\n", "\r").replace('\n', '\r')
-        emitString(normalized)
+        if (bracketedPaste) {
+            emitString("\u001b[200~" + normalized + "\u001b[201~")
+        } else {
+            emitString(normalized)
+        }
     }
 
     // ------------------------- touch / scroll -------------------------

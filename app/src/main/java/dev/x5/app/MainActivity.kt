@@ -57,7 +57,14 @@ class MainActivity : Activity() {
     private var pendingChooserPane: BrowserPane? = null
 
     private val statusHandler = Handler(Looper.getMainLooper())
+    private var noticeUntil = 0L
     private val statusUpdateRunnable = Runnable { updateStatusText() }
+    private val statusPollRunnable = object : Runnable {
+        override fun run() {
+            updateStatusText()
+            if (resumed) statusHandler.postDelayed(this, 2000)
+        }
+    }
 
     override fun attachBaseContext(newBase: Context) {
         // Always resolve night-mode resources and dark system widgets even
@@ -124,6 +131,7 @@ class MainActivity : Activity() {
         if (!restored) {
             createDefaultWorkspace()
         }
+        resumeAgentTasksAsync()
         Log.i(
             "X5",
             "MainActivity created at uptime=${SystemClock.uptimeMillis()}ms " +
@@ -207,6 +215,7 @@ class MainActivity : Activity() {
         addBarButton("F+", "Split file manager right") { splitFocused(Dir.RIGHT, "files", null) }
         addBarButton("×", "Close pane") { closeFocused() }
         addBarButton("BK", "Backup status") { showNotice(backupStatusDetail()) }
+        addBarButton("AG", "Agent task status") { showNotice(agentStatusDetail()) }
         addBarButton(":", "Command launcher") { openLauncher(showIme = true) }
 
         topBar.addView(row)
@@ -443,11 +452,12 @@ class MainActivity : Activity() {
     }
 
     private fun updateStatusText() {
+        if (SystemClock.uptimeMillis() < noticeUntil) return
         val ws = workspaces.getOrNull(active) ?: return
         val leaves = Layout.leaves(ws.container.root)
         val focus = ws.container.focusedPane
         val text = "ws ${active + 1}/${workspaces.size}  panes ${leaves.size}  " +
-            "focus ${focus?.displayName() ?: "none"}  ·  ${backupStatusSummary()}"
+            "focus ${focus?.displayName() ?: "none"}  ·  ${backupStatusSummary()}  ·  ${agentStatusSummary()}"
         if (statusText.text.toString() != text) {
             statusText.text = text
         }
@@ -502,8 +512,132 @@ class MainActivity : Activity() {
         return "Backup: $snaps snaps · latest $latest · $bytes stored / $logical logical · sync $sync · remote $remote"
     }
 
+    // ------------------------- Phase 8 agents -------------------------
+
+    private fun agentTasks(): List<JSONObject> {
+        val dir = File(LinuxRuntime.homeDir(this), ".x5/agents")
+        val out = ArrayList<JSONObject>()
+        try {
+            dir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".json") && it.length() <= 256L * 1024 }
+                ?.forEach { f ->
+                    try {
+                        out.add(JSONObject(f.readText()))
+                    } catch (_: Exception) {
+                    }
+                }
+        } catch (_: Exception) {
+        }
+        out.sortByDescending { it.optLong("updated", 0L) }
+        return out
+    }
+
+    private fun agentTaskAlive(o: JSONObject): Boolean {
+        val status = o.optString("status", "")
+        if (status != "running" && status != "queued") return false
+        val sup = o.optInt("supervisor_pid", 0)
+        val child = o.optInt("child_pid", 0)
+        return (sup > 0 && File("/proc/$sup").exists()) ||
+            (child > 0 && File("/proc/$child").exists())
+    }
+
+    private fun agentStatusSummary(): String {
+        val tasks = agentTasks()
+        if (tasks.isEmpty()) return "ag none"
+        var running = 0
+        var stale = 0
+        var peakKb = 0L
+        for (t in tasks) {
+            val status = t.optString("status", "")
+            if (status == "running" || status == "queued") {
+                if (agentTaskAlive(t)) {
+                    running++
+                    peakKb = maxOf(peakKb, t.optLong("rss_kb", 0L))
+                } else {
+                    stale++
+                }
+            }
+        }
+        if (running > 0) {
+            return "ag $running run ${peakKb / 1024}M" + (if (stale > 0) " $stale stale" else "")
+        }
+        if (stale > 0) return "ag $stale stale"
+        return "ag 0/${tasks.size}"
+    }
+
+    private fun agentStatusDetail(): String {
+        val tasks = agentTasks()
+        if (tasks.isEmpty()) {
+            return "Agents: none (run: x5agent run --title job -- cmd ...; list: x5agent list)"
+        }
+        val parts = ArrayList<String>()
+        for (t in tasks.take(3)) {
+            val id = t.optString("id", "?")
+            val status = t.optString("status", "?")
+            val alive = agentTaskAlive(t)
+            val shown = if ((status == "running" || status == "queued") && !alive) "stale" else status
+            val rss = t.optLong("rss_kb", 0L) / 1024
+            val peak = t.optLong("peak_rss_kb", 0L) / 1024
+            val limit = t.optString("limit_state", "ok")
+            parts.add("$id $shown ${rss}/${peak}M $limit ${t.optString("title", "")}")
+        }
+        val more = if (tasks.size > 3) " (+${tasks.size - 3} more)" else ""
+        return "Agents: ${parts.joinToString("; ")}$more · log: x5agent log <id>"
+    }
+
+    private fun resumeAgentTasksAsync() {
+        Thread({
+            try {
+                val bin = File(applicationInfo.nativeLibraryDir, "libx5agent.so")
+                if (!bin.exists() || !bin.canExecute()) return@Thread
+                val pb = ProcessBuilder(bin.absolutePath, "resume", "all", "--quiet")
+                pb.directory(filesDir)
+                pb.redirectErrorStream(true)
+                ShellProcess.applyNativeEnv(applicationContext, pb.environment(), ctlPort, ctlToken)
+                val p = pb.start()
+                try {
+                    p.inputStream.readBytes()
+                } catch (_: Exception) {
+                }
+                p.waitFor(5, TimeUnit.SECONDS)
+                runOnUiThread { postStatusUpdate() }
+            } catch (e: Exception) {
+                Log.w("X5", "agent resume failed: ${e.message}")
+            }
+        }, "x5-agent-resume").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun copyCapped(src: File, dst: File, maxBytes: Int) {
+        dst.parentFile?.mkdirs()
+        val size = src.length()
+        if (size <= maxBytes) {
+            src.copyTo(dst, overwrite = true)
+            return
+        }
+        val input = src.inputStream()
+        try {
+            var skip = size - maxBytes
+            while (skip > 0) {
+                val n = input.skip(skip)
+                if (n <= 0) break
+                skip -= n
+            }
+            dst.outputStream().use { out -> input.copyTo(out) }
+        } finally {
+            try {
+                input.close()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     private fun showNotice(msg: String) {
+        noticeUntil = SystemClock.uptimeMillis() + 3000
         statusText.text = msg
+        statusHandler.removeCallbacks(statusUpdateRunnable)
         statusHandler.postDelayed(statusUpdateRunnable, 3000)
     }
 
@@ -855,7 +989,11 @@ class MainActivity : Activity() {
                 postStatusUpdate()
                 "ok: ${backupStatusSummary()}"
             }
-            "help" -> "ok: term | browser URL | files [path] | tab [URL] | back|forward|reload|stop|home | close-tab | split dir [term|web|fm] [URL|path] | focus|resize|move dir | close | ws N|new | save | backup"
+            "agent", "agents" -> {
+                postStatusUpdate()
+                "ok: ${agentStatusDetail()}"
+            }
+            "help" -> "ok: term | browser URL | files [path] | tab [URL] | back|forward|reload|stop|home | close-tab | split dir [term|web|fm] [URL|path] | focus|resize|move dir | close | ws N|new | save | backup | agent"
             else -> "err: unknown command: $cmd"
         }
     }
@@ -1104,11 +1242,11 @@ class MainActivity : Activity() {
                 "x5 task state\nsaved=${System.currentTimeMillis() / 1000}\n" +
                     "workspaces=${workspaces.size}\nactive=$active\npanes=$paneCount\n"
             )
-            // Agent session metadata convention (expanded in Phase 8):
-            // lightweight JSON files under linux-home/.x5/agents/*.json.
+            // Phase 8 agent task metadata + small log tails for backup/resume.
             val agentsSrc = File(LinuxRuntime.homeDir(this), ".x5/agents")
             val agentsDst = File(dir, "agents")
             var copied = 0
+            var logCopied = 0
             if (agentsSrc.isDirectory) {
                 agentsSrc.listFiles()
                     ?.filter { it.isFile && it.name.endsWith(".json") && it.length() <= 256L * 1024 }
@@ -1118,13 +1256,24 @@ class MainActivity : Activity() {
                         src.copyTo(File(agentsDst, src.name), overwrite = true)
                         copied++
                     }
+                val logsSrc = File(agentsSrc, "logs")
+                if (logsSrc.isDirectory) {
+                    val logsDst = File(agentsDst, "logs")
+                    logsSrc.listFiles()
+                        ?.filter { it.isFile && it.name.endsWith(".log") }
+                        ?.sortedBy { it.name }
+                        ?.forEach { src ->
+                            copyCapped(src, File(logsDst, src.name), 512 * 1024)
+                            logCopied++
+                        }
+                }
             }
-            if (copied == 0) {
+            if (copied == 0 && logCopied == 0) {
                 File(dir, "agent-sessions.json").writeText(
-                    "{\"sessions\":[],\"note\":\"Phase 8 convention: linux-home/.x5/agents/*.json\"}\n"
+                    "{\"sessions\":[],\"note\":\"Phase 8 agent metadata: linux-home/.x5/agents/*.json + logs/*.log\"}\n"
                 )
             }
-            return "ok: state dumped (${workspaces.size} workspaces, ${terminals.length()} terminals)"
+            return "ok: state dumped (${workspaces.size} workspaces, ${terminals.length()} terminals, agents=$copied logs=$logCopied)"
         } catch (e: Exception) {
             return "err: state dump failed: ${e.message}"
         }
@@ -1171,17 +1320,26 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            // Restore lightweight agent session metadata if captured.
+            // Restore Phase 8 agent task metadata + log tails if captured.
             try {
                 val agentsSrc = File(stateDir(), "agents")
                 if (agentsSrc.isDirectory) {
                     val agentsDst = File(LinuxRuntime.homeDir(this), ".x5/agents")
                     agentsDst.mkdirs()
                     agentsSrc.listFiles()
-                        ?.filter { it.isFile && it.name.endsWith(".json") }
+                        ?.filter { it.isFile && it.name.endsWith(".json") && it.length() <= 256L * 1024 }
                         ?.forEach { src ->
                             src.copyTo(File(agentsDst, src.name), overwrite = true)
                         }
+                    val logsSrc = File(agentsSrc, "logs")
+                    if (logsSrc.isDirectory) {
+                        val logsDst = File(agentsDst, "logs")
+                        logsSrc.listFiles()
+                            ?.filter { it.isFile && it.name.endsWith(".log") }
+                            ?.forEach { src ->
+                                copyCapped(src, File(logsDst, src.name), 512 * 1024)
+                            }
+                    }
                 }
             } catch (_: Exception) {
             }
@@ -1189,6 +1347,7 @@ class MainActivity : Activity() {
             rebuildChips()
             postStatusUpdate()
             saveLayout()
+            resumeAgentTasksAsync()
             "ok: restored task state (${workspaces.size} workspaces)"
         } catch (e: Exception) {
             "err: state restore failed: ${e.message}"
@@ -1381,6 +1540,8 @@ class MainActivity : Activity() {
         super.onResume()
         resumed = true
         updatePaneActiveState()
+        statusHandler.removeCallbacks(statusPollRunnable)
+        statusHandler.postDelayed(statusPollRunnable, 2000)
         notifyStoragePermissionChanged()
         if (!launcherOpen) {
             activeWorkspace()?.container?.focusedPane?.requestViewFocus()
@@ -1407,6 +1568,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         resumed = false
+        statusHandler.removeCallbacks(statusPollRunnable)
         updatePaneActiveState()
         saveLayout()
         try {
@@ -1426,6 +1588,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         saveLayout()
+        statusHandler.removeCallbacks(statusUpdateRunnable)
+        statusHandler.removeCallbacks(statusPollRunnable)
         pendingChooserPane = null
         ctlServer?.stop()
         ctlServer = null

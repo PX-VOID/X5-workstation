@@ -46,30 +46,11 @@ class ShellProcess(
         builder.directory(startDir)
         builder.redirectErrorStream(true)
         val env = builder.environment()
-        env["HOME"] = appContext.filesDir.absolutePath
+        applyNativeEnv(appContext, env, ctlPort, ctlToken)
         env["PWD"] = startDir.absolutePath
-        env["TERM"] = "xterm-256color"
         env["X5_COLS"] = cols.toString()
         env["X5_ROWS"] = rows.toString()
-        env["X5_CORE_BIN"] = core.absolutePath
-        env["X5_FM_BIN"] = File(binDir, "libx5fm.so").absolutePath
-        env["X5_BACKUP_BIN"] = File(binDir, "libx5backup.so").absolutePath
-        env["X5_LINUX_BIN"] = File(binDir, "libx5linux.so").absolutePath
-        env["X5_PROOT_BIN"] = File(binDir, "libx5proot.so").absolutePath
-        env["X5_PROOT_LOADER"] = File(binDir, "libx5proot-loader.so").absolutePath
-        env["X5_ROOTFS"] = LinuxRuntime.rootfsDir(appContext).absolutePath
-        env["X5_LINUX_HOME"] = LinuxRuntime.homeDir(appContext).absolutePath
-        env["X5_PROOT_TMP"] = LinuxRuntime.tmpDir(appContext).absolutePath
-        env["X5_HOME"] = appContext.filesDir.absolutePath
         env["X5_HISTORY_FILE"] = historyPath.absolutePath
-        env["X5_STORAGE"] = StorageAccess.sharedStorageRoot().absolutePath
-        env["X5_DOWNLOADS"] = StorageAccess.downloadsDir().absolutePath
-        if (ctlPort > 0) {
-            env["X5_CTL_PORT"] = ctlPort.toString()
-            env["X5_CTL_TOKEN"] = ctlToken
-        }
-        env["PATH"] = "/system/bin:/system/xbin:/product/bin:/vendor/bin"
-        env["LANG"] = "C.UTF-8"
 
         val p = try {
             builder.start()
@@ -191,6 +172,41 @@ class ShellProcess(
     /** Send a window size update to the PTY supervisor (control sequence). */
     fun resize(cols: Int, rows: Int) {
         writeString("\u001b]9002;$cols;$rows\u0007")
+    }
+
+    companion object {
+        /** Shared environment for native X5 children (shell, agent supervisor, backup). */
+        fun applyNativeEnv(
+            appContext: Context,
+            env: MutableMap<String, String>,
+            ctlPort: Int = 0,
+            ctlToken: String = ""
+        ) {
+            val binDir = appContext.applicationInfo.nativeLibraryDir
+            env["HOME"] = appContext.filesDir.absolutePath
+            env["TERM"] = env["TERM"] ?: "xterm-256color"
+            env["X5_CORE_BIN"] = File(binDir, "libx5core.so").absolutePath
+            env["X5_FM_BIN"] = File(binDir, "libx5fm.so").absolutePath
+            env["X5_BACKUP_BIN"] = File(binDir, "libx5backup.so").absolutePath
+            env["X5_AGENT_BIN"] = File(binDir, "libx5agent.so").absolutePath
+            env["X5_LINUX_BIN"] = File(binDir, "libx5linux.so").absolutePath
+            env["X5_PROOT_BIN"] = File(binDir, "libx5proot.so").absolutePath
+            env["X5_PROOT_LOADER"] = File(binDir, "libx5proot-loader.so").absolutePath
+            env["X5_ROOTFS"] = LinuxRuntime.rootfsDir(appContext).absolutePath
+            env["X5_LINUX_HOME"] = LinuxRuntime.homeDir(appContext).absolutePath
+            env["X5_AGENT_HOME"] = File(LinuxRuntime.homeDir(appContext), ".x5/agents").absolutePath
+            env["X5_HARNESS_HOME"] = File(LinuxRuntime.homeDir(appContext), ".x5/harnesses").absolutePath
+            env["X5_PROOT_TMP"] = LinuxRuntime.tmpDir(appContext).absolutePath
+            env["X5_HOME"] = appContext.filesDir.absolutePath
+            env["X5_STORAGE"] = StorageAccess.sharedStorageRoot().absolutePath
+            env["X5_DOWNLOADS"] = StorageAccess.downloadsDir().absolutePath
+            if (ctlPort > 0) {
+                env["X5_CTL_PORT"] = ctlPort.toString()
+                env["X5_CTL_TOKEN"] = ctlToken
+            }
+            env["PATH"] = "/system/bin:/system/xbin:/product/bin:/vendor/bin"
+            env["LANG"] = "C.UTF-8"
+        }
     }
 
     fun stop() {

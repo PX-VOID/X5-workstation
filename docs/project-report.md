@@ -1,23 +1,24 @@
 # X5 — Full Project Report
 
-Date: 2026-12-29
+Date: 2026-12-30
 Repository: https://github.com/PX-VOID/X5-workstation
-Latest public release: `v0.7.0-phase7` (versionCode 8, versionName `0.7.0-phase7`)
-Current working tree: Phase 8 in progress after the `v0.7.0-phase7` release
+Latest public release: `v0.8.0-phase8` (versionCode 9, versionName `0.8.0-phase8`)
+Current working tree: Phase 8 complete and released; Phase 9 next
 
 This is the comprehensive reference report for X5: what the project is, how
 it works, why the main pieces were built the way they are, how the work was
 done and verified, what is still incomplete, and how the remaining phases
-(7–12) are intended to be built.
+(9–12) are intended to be built.
 
 It is written to be analyzable and honest about evidence:
 
 - **Historical facts** are reconstructed from the repository, git history,
   phase reports, screenshots, and the session record.
 - **Direct work in this pass** covers Phase 6.1 (optimization, forced dark
-  mode, release) starting from commit `8f6d319`, and Phase 7 (local
-  versioned backup and git device sync) starting after the
-  `project-report.md` baseline commit `c6a767c`. Earlier phases (1–6) were
+  mode, release) starting from commit `8f6d319`, Phase 7 (local versioned
+  backup and git device sync) starting after the `project-report.md`
+  baseline commit `c6a767c`, and Phase 8 (AI harness and agent
+  optimizations) starting after `v0.7.0-phase7`. Earlier phases (1–6) were
   already implemented/documented in previous work; I did not personally
   implement Phases 1–5 and do not claim first-hand memory of decisions that
   are not recorded in the repository.
@@ -44,7 +45,7 @@ It is written to be analyzable and honest about evidence:
 9. [Measurements and interpretation](#9-measurements-and-interpretation)
 10. [Bugs, limits, risks, and technical debt](#10-bugs-limits-risks-and-technical-debt)
 11. [User decisions captured on 2026-12-28](#11-user-decisions-captured-on-2026-12-28)
-12. [Phase plans and remaining work (7–12)](#12-phase-plans-and-remaining-work-712)
+12. [Phase plans and remaining work (9–12)](#12-phase-plans-and-remaining-work-912)
 13. [Release, licensing, and commercial considerations](#13-release-licensing-and-commercial-considerations)
 14. [Testing and quality gates going forward](#14-testing-and-quality-gates-going-forward)
 15. [Open questions and decisions still needed](#15-open-questions-and-decisions-still-needed)
@@ -58,7 +59,7 @@ X5 is a lightweight, open-source, arm64-v8a Android app that turns a
 restricted Android device into a keyboard-first Linux-style development
 workspace without root, ADB, or Shizuku.
 
-Current working feature set (published release `0.7.0-phase7`):
+Current working feature set (published release `0.8.0-phase8`):
 
 - **Custom native terminal** (`TerminalView`) with a character grid,
   scrollback, ANSI/CSI/OSC parsing, alternate screen, colors, keyboard and
@@ -90,19 +91,27 @@ Current working feature set (published release `0.7.0-phase7`):
   repo, GitHub/self-hosted URL) with offline handling and config union merge.
 - **Forced dark mode** with explicit colors and night-mode override, verified
   to stay dark and readable even when Android's system night mode is off.
-- **Optimized release build**: 5,267,243 B APK (Phase 7 local release),
-  ~406 ms median cold start (terminal-only layout), ~27.4 MB total PSS at a
-  terminal prompt, 165,876 B raw `classes.dex`, WebP icons, and the Phase 2
-  test helper removed from the packaged APK. The latest published release
-  (Phase 6.1) remains 5,011,697 B / ~347 ms / ~27.1 MB.
+- **Optional AI harnesses and agent tasks** (`x5-agent`, `libx5agent.so`):
+  on-demand OpenCode (`1.19.6` musl) and Freebuff (`0.2.39` with private
+  glibc `2.44` loader) installers with SHA-256 pins and preflight diagnostics,
+  a Luna-ready adapter/custom `harness.json` registry, detached task runner
+  with metadata/logs and top-bar `ag`/`AG` status, automatic resume after
+  app force-stop/relaunch, and RAM-tuned RSS soft/hard limits (nice +10,
+  soft limit or sustained CPU >90% → nice +19, hard limit SIGSTOP + 5 s grace
+  → SIGKILL, no `RLIMIT_AS`). Nothing harness-related is bundled in the base
+  APK/rootfs and no credentials are included. Backup snapshots capture agent
+  task metadata and capped log tails.
+- **Optimized release build**: 5,512,440 B APK (Phase 8 release), ~392 ms
+  median cold start (terminal-only layout), ~26.2 MB total PSS at a terminal
+  prompt, 174,296 B raw `classes.dex`, 10 native libs, WebP icons, and the
+  Phase 2 test helper removed from the packaged APK.
 
 License: Apache-2.0 for the project, with separate licences for the vendored
 proot/talloc/libandroid-shmem binaries and Alpine packages.
 
-What is *not* done yet: Phases 8–12 (agent harness integration and
-resume/limits, low-end device testing/hardening, editable customization
-layer, snapshots/self-heal, final release). Low-end Android 8+ hardware has
-not yet been tested on a real device.
+What is *not* done yet: Phases 9–12 (low-end device testing/hardening,
+editable customization layer, snapshots/self-heal, final release). Low-end
+Android 8+ hardware has not yet been tested on a real device.
 
 ---
 
@@ -201,7 +210,7 @@ Other rules that remain active from `plan.md`:
 |---|---|
 | `app/` | Kotlin Android application (single Activity, custom views/panes, WebView, file manager, control server, runtime extraction) |
 | `app/src/main/assets/` | `alpine-minirootfs-arm64.tgz` — Alpine 3.20.9 aarch64 minirootfs asset (3,949,657 B) |
-| `rust/` | Rust workspace: shell, coreutils, file operations, file-manager TUI, backup/sync engine, proot launcher, test/prototype crates |
+| `rust/` | Rust workspace: shell, coreutils, file operations, file-manager TUI, backup/sync engine, agent manager/harnesses, proot launcher, test/prototype crates |
 | `vendor/` | Termux proot arm64, proot loader, libtalloc, libandroid-shmem plus licence files and SHA-256 hashes |
 | `scripts/` | Toolchain setup, native build, debug APK build, release APK build, device benchmark helper |
 | `docs/` | Phase reports, research report, test matrix, command reference, screenshots, this report |
@@ -214,18 +223,18 @@ Other rules that remain active from `plan.md`:
 
 | File | Role |
 |---|---|
-| `MainActivity.kt` | Single Activity: top bar/status, workspaces, panes, launcher, shortcuts, layout save/restore, task-state dump/restore and backup status, command dispatch, browser/file-manager integration, dark chrome forcing |
+| `MainActivity.kt` | Single Activity: top bar/status and `ag`/`AG` agent status, workspaces, panes, launcher, shortcuts, layout save/restore, task-state dump/restore (including agent metadata/logs), backup status, startup task resume, command dispatch, browser/file-manager integration, dark chrome forcing |
 | `Layout.kt` | Binary split-tree model and layout persistence data shapes |
 | `PaneContainer.kt` | Custom `ViewGroup` that computes pane/divider rectangles directly from the split tree; handles drag resize and focus borders |
 | `Panes.kt` | Pane interfaces/contracts (`TerminalPane`, `BrowserPane`, `FileManagerPane` implementations expose state/trim/lifecycle hooks) |
-| `TerminalView.kt` | Custom terminal emulator view: UTF-8 decoding, ANSI/CSI/OSC parsing, screen grids, scrollback, alternate screen, colors, selection, keyboard/IME, drawing |
-| `ShellProcess.kt` | Spawns/manages `libx5sh.so` process pairs, exports environment variables for shells/tools/backup, and tracks per-pane command history files |
+| `TerminalView.kt` | Custom terminal emulator view: UTF-8 decoding, ANSI/CSI/OSC parsing, bracketed paste, colon-form SGR, DCS/APC/PM/SOS skipping, screen grids, scrollback, alternate screen, colors, selection, keyboard/IME, drawing |
+| `ShellProcess.kt` | Spawns/manages `libx5sh.so` process pairs, centralizes shared native app env (`X5_AGENT_BIN`, `X5_AGENT_HOME`, `X5_HARNESS_HOME`, harness/XDG paths) for shells/resume helper, and tracks per-pane command history files |
 | `BrowserPane.kt` | WebView browser tile: toolbar, tabs (max 6, lazy), URL resolution/security, downloads, cookies, memory trimming, dark mode |
 | `FileManagerPane.kt` | GUI file manager tile: bookmarks/tree, file list, keyboard/touch controls, prompts, storage permission badge |
 | `FileOps.kt` | Kotlin bridge to `libx5fm.so --op ...` for list/mkdir/copy/move/rename/delete |
 | `StorageAccess.kt` | Storage permission checks/requests, allowed paths, default root/download directory |
 | `ControlServer.kt` | Loopback HTTP-ish control endpoint on 127.0.0.1 with per-process token so `x5 ...` shell builtin can control panes/workspaces |
-| `LinuxRuntime.kt` | Extracts Alpine tarball once into app files, creates `linux-home`/`proot-tmp`, writes `resolv.conf`, manages ready/extracting markers |
+| `LinuxRuntime.kt` | Extracts Alpine tarball once into app files, creates `linux-home`/`proot-tmp`/agent harness layout+wrappers, writes `resolv.conf`, manages ready/extracting markers |
 
 ### 4.3 Rust workspace (`rust/`)
 
@@ -236,7 +245,8 @@ Other rules that remain active from `plan.md`:
 | `x5-fs` | (library crate) | Shared pure-std file operations: sorted listing, unique-name copy/move, recursive delete, rename/mkdir, formatting/TSV helpers |
 | `x5-fm` | `libx5fm.so` | Two-pane TUI file manager and CLI `--op` backend used by both GUI and TUI |
 | `x5-backup` | `libx5backup.so` | Pure-`std` + `libc` backup/sync engine: CDC chunk store, SHA-256 objects, snapshot manifests, task state capture/restore, git sync via Alpine git |
-| `x5-linux` | `libx5linux.so` | Launches proot with Alpine rootfs, bind mounts, environment, `--check`, `linux`/`alpine` behavior |
+| `x5-agent` | `libx5agent.so` | Pure-`std` + `libc` harness registry/installers/wrappers/preflight, detached task supervisor, metadata/logs, auto-resume, `/proc` RSS/CPU monitor and limits |
+| `x5-linux` | `libx5linux.so` | Launches proot with Alpine rootfs, bind mounts, guest harness/XDG env, `--check`, `linux`/`alpine` behavior |
 | `x5-tui-test` | **not packaged now** | Phase 2 TUI escape-code test helper; source kept for testing |
 | `x5-proto` | **not packaged** | Phase 1 prototype shell; source kept as historical prototype |
 
@@ -251,7 +261,7 @@ Other rules that remain active from `plan.md`:
 | SDK | compileSdk 35, targetSdk 35, minSdk 26 |
 | ABI | `arm64-v8a` only |
 | App id | `dev.x5.app` |
-| Version | `versionCode 8`, `versionName "0.7.0-phase7"` (published release `v0.7.0-phase7`) |
+| Version | `versionCode 9`, `versionName "0.8.0-phase8"` (published release `v0.8.0-phase8`) |
 | Native build | `scripts/build-rust.sh` builds arm64 binaries and copies them and vendored libs into `app/src/main/jniLibs/arm64-v8a/` with `lib*.so` names |
 | Debug APK | `scripts/build-apk.sh` → `app/build/outputs/apk/debug/app-debug.apk` |
 | Release APK | `scripts/build-release.sh` → `app/build/outputs/apk/release/app-release.apk` (R8 minify + shrink resources, signed with `~/.android/debug.keystore` if present) |
@@ -282,6 +292,10 @@ Generated `jniLibs` and build outputs are not committed.
   manipulate the app UI.
 - The Alpine runtime runs as proot processes spawned from terminal commands
   via `x5sh` dispatch to `libx5linux.so`.
+- Detached agent tasks add a `libx5agent.so supervise <id>` supervisor plus
+  child process group (one per running/queued task), independent of any
+  terminal pane; app startup runs `x5agent resume all --quiet` to restart
+  stale tasks.
 
 ### 5.2 Tiling layout and workspaces
 
@@ -310,7 +324,9 @@ Generated `jniLibs` and build outputs are not committed.
   - hardware key mapping, soft keyboard via `BaseInputConnection`, copy/paste
     shortcuts, long-press/drag word selection, scroll wheel/touch scroll;
   - redraw uses a reusable `CharArray` buffer (Phase 6.1) to avoid per-run
-    allocations.
+    allocations;
+  - Phase 8 added bracketed paste (DECSET 2004), colon-form SGR colors and
+    DCS/APC/PM/SOS string skipping for agent TUIs.
 - `x5sh` supports quotes, escapes, variables, `$()`/backticks, simple
   arithmetic, globbing, pipelines, redirections (`<`, `>`, `>>`, `2>`,
   `2>&1`), lists (`&&`, `||`, `;`, `&`), `if`/`elif`/`else`, `while`/`until`,
@@ -399,11 +415,13 @@ Generated `jniLibs` and build outputs are not committed.
 - Tools are installed on demand with `apk add --no-cache ...`; current
   on-device verification used `git 2.45.4`, `nano 8.0`, `Python 3.12.13`.
 - OpenCode `1.19.6` standalone musl binary was installed on demand via a
-  temporary node/npm bootstrap, then node/npm/duplicate/cache files were
-  removed. OpenCode is optional and not in the APK; it is large
-  (~209 MiB binary, ~0.8–1.9 GB RAM while running). Claude Code and
-  Freebuff were removed during Phase 6 trimming; Freebuff's glibc/Bun build
-  failed under Alpine gcompat in that test.
+  temporary node/npm bootstrap in Phase 6, then node/npm/duplicate/cache
+  files were removed. Since Phase 8, `x5agent harness install opencode`
+  downloads the pinned standalone archive directly under
+  `linux-home/.x5/harnesses`. OpenCode is optional and not in the APK; it is
+  large (~209 MiB binary, ~0.6–1.9 GB RAM while running). Freebuff failed
+  under Alpine gcompat in Phase 6 and is supported in Phase 8 via a private
+  glibc `2.44` loader under its harness directory (`0.2.39`, ~134 MB).
 
 ### 5.7 Dark mode, theming, and device compatibility
 
@@ -495,6 +513,76 @@ Generated `jniLibs` and build outputs are not committed.
   summary and `BK` detailed status notice. `X5_HISTORY_FILE` per-pane
   history files are captured/restored with terminal state.
 
+### 5.10 AI harness registry and agent task manager (Phase 8)
+
+- Rust crate `rust/x5-agent/` (`libx5agent.so`, 459,328 B raw / 240,036 B
+  deflated) uses `std` + `libc` and adds no bundled harness binary or
+  credentials. Files: `main.rs` (CLI, detached supervisor, `/proc` monitor
+  loop, resume, flock), `harness.rs` (registry, wrappers, preflight, pinned
+  installers, RAM-based defaults), `task.rs` (line-oriented JSON metadata
+  and log helpers), `monitor.rs` (process-tree RSS/CPU sampling, signals,
+  nice, wait status, RAM detection).
+- **Harness registry**: built-in `opencode`, `freebuff`, `luna` (adapter
+  stub) plus any `.x5/harnesses/<id>/harness.json` manifest. Harness files
+  live under `linux-home/.x5/harnesses/<id>` and wrappers under
+  `linux-home/.x5/bin`; configs stay in `linux-home/.config/<name>`.
+  Commands: `harness list|info|env|preflight|install|update|uninstall`
+  (`--force`, `--purge`). Pins: OpenCode `1.19.6` musl SHA-256
+  `45407388777dfc1894591c9727c169f202ad92c75757038950630a0fbb12ca97`
+  (with `2.6.7` `5395ecbc685f6ead39d783c8fbb9cbdd0fbbd09b6435283e1ca7cb15f96074cc`
+  also recorded); Freebuff `0.2.39`
+  `812dd8bf7d75dedea5b663e60addc8a816320be9da085e106e0a27228a8bf61c`;
+  private glibc `2.44` apk
+  `fb4186dc80c50f3e721aff402e1e50fb190d86f21c7a500634142ada7f612f60`.
+  Overrides `X5_OPENCODE_SHA256`/`X5_FREEBUFF_SHA256` exist for other
+  versions. Freebuff extracts only its glibc loader/libc/libm/libdl/
+  libpthread into `.x5/harnesses/freebuff/glibc` and runs through that
+  loader, avoiding Alpine `gcompat`. OpenCode wrapper prefers the harness
+  copy, then legacy `/root/.local/bin/opencode` and `/usr/local/bin/opencode`
+  (keeping Phase 6 rootfs installs working).
+- **Guest/agent environment**: `PATH` starts with
+  `/root/.x5/bin:/root/.local/bin`; guest and app/native env export
+  `X5_AGENT_HOME`, `X5_HARNESS_HOME`, `X5_HARNESS`, `XDG_CONFIG_HOME`,
+  `XDG_CACHE_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, plus per-harness
+  config vars (`OPENCODE_CONFIG_DIR`, `FREEBUFF_CONFIG_DIR`,
+  `LUNA_CONFIG_DIR`). `LinuxRuntime` creates the layout and managed
+  wrappers; user-edited wrappers are preserved.
+- **Task lifecycle**: `x5agent run` checks max concurrent tasks
+  (`X5_AGENT_MAX` or RAM-based 2/3/4), writes JSON metadata under
+  `linux-home/.x5/agents/<id>.json`, and spawns a detached supervisor
+  (`setsid`, per-task `flock`) plus its child process group at nice +10.
+  stdout/stderr go to `.x5/agents/logs/<id>.log`. Metadata includes id,
+  harness/title/cwd, argv and `resume_argv`, log path, limits, RSS/peak/CPU,
+  `limit_state`, `killed_by_limit`, `resumes`, `auto_resume`, pids, exit
+  code, session/note. CLI: `run`, `list [--json]`, `status [id]`,
+  `log <id> [lines] [--follow]`, `stop`/`kill`, `resume <id>`,
+  `resume all`, `resume-argv`, `remove`; `x5sh` exposes `x5agent`, `agent`,
+  `x5 agent` (default `status`), `x5 agents`.
+- **Resume**: `MainActivity` calls `x5agent resume all --quiet` on startup.
+  Stale `running`/`queued` tasks with `auto_resume=true` restart from saved
+  `resume_argv`/argv with `resumes` incremented and a new attempt log; limit-
+  killed tasks are skipped. `--no-resume` opts out; `--session ID` stores
+  harness session metadata. Supervisors monitor child liveness through
+  `/proc`, treating SELinux `EACCES`/`EPERM` as alive rather than dead.
+- **Resource limits**: defaults derive from total RAM — RSS soft/hard
+  200/256 MB (0–2048 MB), 320/384 MB (2049–3072), 400/512 MB (3073–4096),
+  768/1024 MB (4097–6144), 1536/2304 MB (above 6144); max concurrent
+  2/3/4. Overrides `--soft MB --hard MB` or `X5_AGENT_SOFT_MB`/
+  `X5_AGENT_HARD_MB`. The supervisor samples `/proc/<pid>/stat` and
+  `/proc/<pid>/status` once per second across the process tree: soft RSS →
+  `limit_state=soft` + nice +19 (warn once); hard RSS → `limit_state=hard`,
+  SIGSTOP the tree, log grace period (`X5_AGENT_GRACE_SEC`, default 5 s),
+  then SIGKILL and mark `killed`/`killed_by_limit=true`; CPU >90% for 30 s →
+  nice +19 (`cpu_niced=true`). No `RLIMIT_AS` is applied for V8/Bun.
+- **App state/backup integration**: top bar polls `x5agent status` and shows
+  `ag none` / `ag N run XM` / `ag N stale` / `ag 0/N`; `AG` shows up to three
+  task summaries with RSS/peak/limit and log hint for 3 s (sticky notice
+  timer). `state-dump` copies agent JSON metadata and capped 512 KiB log
+  tails into `x5-state/agents`; `state-restore` copies them back.
+- **Terminal support**: `TerminalView` adds bracketed paste (DECSET 2004),
+  colon-form SGR colors (`38:2::r:g:b`, `38:5:n`) and DCS/APC/PM/SOS string
+  skipping so agent TUIs render/accept input correctly.
+
 ---
 
 ## 6. Why things were built this way
@@ -578,22 +666,37 @@ APK) and W^X/SELinux engineering to make proot work under modern Android.
   interactive job-control races — discovered by real-device failures, then
   fixed and re-verified.
 
-### 6.7 Harness policy: optional, on-demand, harness-agnostic direction
+### 6.7 Harness policy and choices made in Phase 8
 
-- OpenCode is kept optional because it is huge on storage/RAM (~209 MiB
-  binary, ~0.8–1.9 GB RAM) and not needed for the base system. Bundling it
-  would contradict the lightweight goal.
+- OpenCode is kept optional because it is large on storage/RAM (~209 MiB
+  binary, ~0.6–0.7 GB measured TUI RSS after a reply, up to ~1.9 GB seen in
+  Phase 6) and not needed for the base system. Bundling it would contradict
+  the lightweight goal.
 - Node/npm were only a temporary installation bootstrap for the standalone
   OpenCode binary; removing them saved ~100+ MB caches and extra packages.
+  Phase 8's installer downloads the pinned standalone musl archive directly
+  and verifies SHA-256, so no node/npm or rootfs package changes are needed.
 - Freebuff was removed in Phase 6 because its 137 MB glibc/Bun binary failed
-  under Alpine gcompat in that attempt. The user now wants Freebuff
-  **supported as an optional harness** in Phase 8 (not bundled), and a
-  future version of their own harness **Luna** integrated. The exact
-  Freebuff compatibility fix and Luna interface are Phase 8 work/research.
-- This points toward a harness registry/integration layer: optional
-  install/update/uninstall, shared task-state/resume conventions, resource
-  limits, and easy addition of Luna later, while OpenCode remains
-  functional and optional.
+  under Alpine gcompat. Phase 8 solves compatibility without altering the
+  rootfs or using gcompat: the installer extracts a private glibc `2.44`
+  loader + libraries under the Freebuff harness directory and the wrapper
+  runs the official binary explicitly through that loader with
+  `--library-path`. This keeps Freebuff optional and isolated.
+- Luna: rather than guessing a future interface, `luna` is a built-in
+  adapter entry with config `/root/.config/luna` that accepts either a
+  binary at `.x5/harnesses/luna/bin/luna` or a `harness.json` manifest, plus
+  generic custom-manifest discovery. Installing `luna` downloads nothing.
+- Task execution is a separate detached supervisor per task rather than
+  shell background jobs, so tasks survive app/terminal restarts and can be
+  resumed. Metadata is line-oriented JSON and logs are plain files so the
+  backup engine and CLI can inspect/copy them without a database.
+- Limits use `/proc` sampling + signals/setpriority rather than cgroups
+  (unavailable to ordinary Android apps) or `RLIMIT_AS` (breaks V8/Bun
+  virtual-memory reservations). Tradeoff: once-per-second RSS sampling can
+  miss short spikes, and hard-limit kill deliberately provides a 5 s
+  SIGSTOP grace so work can be inspected before SIGKILL.
+- The top-bar `ag`/`AG` summary + CLI was chosen over a full task-manager UI
+  to stay lightweight; `AG` gives an immediate status and log command hint.
 
 ### 6.8 Release optimization and forced dark mode choices
 
@@ -767,7 +870,49 @@ Starting from the clean `project-report.md` baseline commit `c6a767c`:
 - **Release status:** committed and pushed to `origin/main`; GitHub release
   `v0.7.0-phase7` published with asset `x5-v0.7.0-phase7-arm64.apk`.
 
-### 7.4 Evidence and honesty notes
+### 7.4 How the Phase 8 pass specifically worked
+
+Starting after release `v0.7.0-phase7`:
+
+- **Implementation:** added `rust/x5-agent/` with harness registry and
+  pinned installers (OpenCode musl, Freebuff official glibc/Bun + private
+  glibc loader, Luna stub/custom manifests), managed wrappers, guest env,
+  detached task supervisors, `/proc` RSS/CPU monitor, RAM-based limits,
+  nice/SIGSTOP/SIGKILL enforcement, JSON metadata/logs, resume and per-task
+  flock. Wired `scripts/build-rust.sh`, `x5sh` dispatch, `x5-linux` guest
+  env, `ShellProcess.applyNativeEnv`, `LinuxRuntime` layout/wrappers,
+  `MainActivity` top-bar `ag`/`AG`, startup resume and state dump/restore of
+  agent metadata/logs, and `TerminalView` bracketed paste/colon SGR/DCS/APC
+  handling.
+- **Host verification:** `cargo test --workspace` passes; host `x5agent`
+  smoke tests covered SIGPIPE, task limit kill (300 MB allocation under
+  60/100 MB cap → SIGSTOP + 5 s grace → SIGKILL, `killed_by_limit=true`),
+  stale-task resume (`resumes=1`, `attempt=2`), `--no-resume`, stop/remove,
+  and sustained one-core CPU spin → nice +19 at 30 s (after fixing CPU
+  percentage scaling).
+- **Device verification & fixes (TB330FU, release `0.8.0-phase8`):**
+  installed OpenCode `1.19.6` (~209 MB) and Freebuff `0.2.39` + private
+  glibc (`~134 MB`); verified preflight, `--version`, `freebuff doctor`
+  (7 checks passed), OpenCode interactive TUI reply and headless run, legacy
+  rootfs OpenCode fallback, force-stop/relaunch task resume, hard-limit
+  kill at 310 MB peak under 100 MB cap, soft/CPU nice +19 (device CPU spin
+  log at 99% after 30 s), `state-dump`/`state-restore` of task metadata/logs,
+  top-bar `ag`/`AG`, harness update/uninstall `--purge`, and storage `du`.
+  Fixed SIGPIPE, SELinux `EACCES` alive check, duplicate default-limit
+  branch, sticky notice timing, wrapper preservation, missing `.local/state`
+  layout, duplicate-supervisor race (`flock`), and CPU percent truncation.
+- **Measurements & docs:** release APK 5,512,440 B (SHA-256
+  `ebe8b279fef01e522e344c7d2b2f8e66b17c6db26d3a72e5e42e68ea5e043643`,
+  +245,197 B mostly `libx5agent.so` 240,036 B deflated), cold start
+  393/389/392 ms (median 392 ms), PSS 26,122–26,266 kB (~26.2 MB, 3
+  processes) at terminal prompt; 9 phase8 screenshots; wrote
+  `docs/phase8-report.md` and updated `README.md`, `PROGRESS.md`,
+  `plan.md`, `docs/project-report.md`, `docs/test-matrix.md`,
+  `docs/commands-minimal.md`.
+- **Release status:** committed and pushed to `origin/main`; GitHub release
+  `v0.8.0-phase8` published with asset `x5-v0.8.0-phase8-arm64.apk`.
+
+### 7.5 Evidence and honesty notes
 
 - Phases 1–5 were implemented in previous work and are documented in
   `docs/phase1-report.md` through `docs/phase5-report.md`; this report
@@ -799,6 +944,7 @@ Starting from the clean `project-report.md` baseline commit `c6a767c`:
 | `3b79a47` (tag `v0.6.1-phase6`) | 2026-12-28 | Phase 6.1: force dark UI, optimize release APK (5.01 MB), publish release |
 | `c6a767c` | 2026-12-28 | Add comprehensive `docs/project-report.md` and cross-links to all markdown docs |
 | `6c9450f` (tag `v0.7.0-phase7`) | 2026-12-29 | Phase 7: local versioned backup and git device sync; publish release |
+| Phase 8 commit (tag `v0.8.0-phase8`) | 2026-12-30 | Phase 8: optional AI harnesses, resumable agent tasks, RSS/CPU limits; publish release |
 
 GitHub releases:
 
@@ -806,9 +952,12 @@ GitHub releases:
 - `v0.6.1-phase6` — `x5-v0.6.1-phase6-arm64.apk`
   5,011,697 B, SHA-256
   `37a32e30aee6ba43988076d26c03eaa02d64dac93a5743951022fd59f8176a68`.
-- `v0.7.0-phase7` — latest release; `x5-v0.7.0-phase7-arm64.apk`
+- `v0.7.0-phase7` — `x5-v0.7.0-phase7-arm64.apk`
   5,267,243 B, SHA-256
   `714696a3b7572e9220441080965514951d0704c76ef50e2296793ab3079e36f5`.
+- `v0.8.0-phase8` — latest release; `x5-v0.8.0-phase8-arm64.apk`
+  5,512,440 B, SHA-256
+  `ebe8b279fef01e522e344c7d2b2f8e66b17c6db26d3a72e5e42e68ea5e043643`.
 
 ### Phase 1 — Foundations and research (2026-12-27)
 
@@ -1001,6 +1150,37 @@ GitHub releases:
   406 ms); PSS 27,432 kB at terminal prompt. Published GitHub release
   `v0.7.0-phase7`.
 
+### Phase 8 — AI harnesses and agent optimizations (2026-12-30)
+
+- Goal: optional on-demand OpenCode/Freebuff/Luna-ready harnesses, agent-ready
+  shell env, detached resumable agent tasks with metadata/logs, backup state
+  capture, and measured RSS/CPU limits without bloating the base APK/rootfs.
+- Implemented `rust/x5-agent/` (`libx5agent.so`, 459,328 B raw / 240,036 B
+  deflated) with registry/preflight/pinned installers/wrappers, task
+  metadata + logs, detached supervisors, startup resume, `/proc` monitor,
+  RAM-tuned limits (soft/hard RSS, max agents, nice +10, soft/CPU >90% for
+  30 s → nice +19, hard SIGSTOP + 5 s grace → SIGKILL, no `RLIMIT_AS`),
+  per-task flock; wired `x5sh`, `x5-linux`, `LinuxRuntime`,
+  `ShellProcess.applyNativeEnv`, `MainActivity` top-bar `ag`/`AG`, startup
+  resume and state-dump/restore metadata/log tails; added terminal bracketed
+  paste, colon SGR and DCS/APC skipping.
+- Verification: host `cargo test --workspace` + x5agent smoke (limit kill,
+  resume, SIGPIPE, CPU spin) and TB330FU release `0.8.0-phase8`: OpenCode
+  `1.19.6` TUI/headless, Freebuff `0.2.39` doctor 7 checks, legacy fallback,
+  task resume after `am force-stop` (`resumes: 1`, `attempt=2`), 310 MB task
+  killed under 100 MB cap after SIGSTOP grace, device CPU spin → nice +19 at
+  99%, soft limit nice +19, top-bar/`AG`, state dump/restore of agent files,
+  harness install/update/uninstall, storage `du`. Nine screenshots
+  `docs/screenshots/phase8-*.png`; details in `docs/phase8-report.md`.
+- Measurements: release APK 5,512,440 B (SHA-256
+  `ebe8b279fef01e522e344c7d2b2f8e66b17c6db26d3a72e5e42e68ea5e043643`);
+  `classes.dex` 174,296 B raw / 86,321 B deflated; 10 native libs; cold
+  start terminal-only 393/389/392 ms (median 392 ms); PSS 26,122–26,266 kB
+  (~26.2 MB, 3 processes) at terminal prompt. On-device harnesses with both
+  installed: OpenCode 209 MB + config 14.3 MB, Freebuff 134 MB + config
+  7.5 KB, `/root` total 354.8 MB. Published GitHub release
+  `v0.8.0-phase8`.
+
 ---
 
 ## 9. Measurements and interpretation
@@ -1016,49 +1196,60 @@ GitHub releases:
 | 5 terminal + GUI fm | debug | 1,751,008 B | 985 ms | ~45.5 MB (3 procs) |
 | 6 terminal + tools runtime | debug | 6,134,311 B | 725 ms | ~39.0 MB (3 procs) |
 | 6.1 optimized/dark | release | 5,011,697 B | 347 ms terminal-only | ~27.1 MB (3 procs) |
-| 7 backup + git sync | release | **5,267,243 B** | **406 ms** terminal-only | **~27.4 MB** (3 procs) |
+| 7 backup + git sync | release | 5,267,243 B | 406 ms terminal-only | ~27.4 MB (3 procs) |
+| 8 AI harnesses + agents | release | **5,512,440 B** | **392 ms** terminal-only | **~26.2 MB** (3 procs) |
 
 Note: cold-start and PSS values depend on restored layout (WebView panes
 add large memory/startup cost). Always compare like-for-like layouts.
 
-### 9.2 Release APK breakdown (Phase 7)
+### 9.2 Release APK breakdown (Phase 8)
 
 | Component | Size | Notes |
 |---|---|---|
-| Alpine minirootfs asset | 3,949,657 B raw / 3,929,153 B compressed | 75.0% of APK; fixed base cost |
-| 9 native libs | 2,357,696 B raw / 1,202,793 B compressed | x5sh, x5core, x5fm, x5backup, x5linux, proot, loader, talloc, android-shmem |
-| DEX | 165,876 B raw / 82,309 B compressed | R8-shrunk |
+| Alpine minirootfs asset | 3,949,657 B raw / 3,929,153 B compressed | ~71.6% of APK; fixed base cost |
+| 10 native libs | 2,817,024 B raw / 1,442,829 B compressed | x5sh, x5core, x5fm, x5backup, x5agent, x5linux, proot, loader, talloc, android-shmem |
+| DEX | 174,296 B raw / 86,321 B compressed | R8-shrunk |
 | Resources + manifest + arsc | ~28.7 KB icons + ~3.2 KB arsc | WebP converted |
-| APK total | **5,267,243 B** (5.02 MiB) | SHA-256 in Section 8/16; +255,546 B vs Phase 6.1 |
+| APK total | **5,512,440 B** (5.26 MiB) | SHA-256 in Section 8/16; +245,197 B vs Phase 7 |
 
-The Phase 7 increase over Phase 6.1 is almost entirely `libx5backup.so`
-(248,579 B deflated); the Alpine asset remains the dominant fixed cost
-(~3.95 MB) and all app/native/resource code outside it is ~1.32 MB.
+The Phase 8 increase over Phase 7 is essentially `libx5agent.so`
+(240,036 B deflated); the Alpine asset remains the dominant fixed cost
+(~3.95 MB) and all app/native/resource code outside it is ~1.56 MB.
 
 ### 9.3 Storage and guest footprint
 
 - Alpine base rootfs ~8.8 MB extracted; tools-only rootfs with git, nano,
   Python ~70.7 MB on disk (44 packages).
-- With OpenCode kept installed: ~277 MB rootfs + ~17 MB `linux-home`
-  (~294 MB) after Phase 6.1 cache cleanup; OpenCode binary is 208.8 MiB;
-  config/plugin deps in `~/.config/opencode/node_modules` ~13.5 MB.
-- OpenCode can create ~23 MB Bun files in guest `/tmp` and ~100 MB cache in
-  `~/.npm` on fresh runs; both are cleaned when trimming.
+- Phase 8 device `du -sh` with both harnesses installed under
+  `linux-home`: OpenCode harness 209.0 MB, OpenCode config 14.3 MB,
+  Freebuff harness 133.9 MB, Freebuff/manicode config 7.5 KB, agent
+  metadata/logs 14 KB; guest `/root` total 354.8 MB. The APK/rootfs gains no
+  harness bytes (only `libx5agent.so`, 240,036 B compressed).
+- A legacy Phase 6 OpenCode copy in the rootfs (~219 MB binary) can remain
+  alongside a harness install; uninstall removes only harness files/config
+  and never touches rootfs automatically.
 
 ### 9.4 What the numbers mean
 
 - The Alpine asset is the dominant fixed APK cost; further APK reduction
-  without changing the runtime model has limited headroom (~1.32 MB for all
-  app code/libs/resources in Phase 7).
+  without changing the runtime model has limited headroom (~1.56 MB for all
+  app code/libs/resources in Phase 8 including the new agent manager).
 - WebView panes are the dominant memory cost; the terminal-only baseline is
-  now very light (~27.4 MB PSS, ~406 ms cold start in Phase 7).
+  light (~26.2 MB PSS, ~392 ms cold start in Phase 8).
 - Proot guest processes add small incremental memory per command (python
-  ~7 MB, git/nano minimal), while agent harnesses dominate runtime RAM.
-- Backup has no background service or startup cost: `libx5backup.so` only
-  runs for `backup`/`sync` commands; store growth depends on changed chunks
-  and snapshot history (no GC/retention pruning yet).
+  ~7 MB, git/nano minimal), while optional agent harnesses dominate runtime
+  RAM (OpenCode ~0.6–0.7 GB TUI after reply measured in Phase 8, Freebuff
+  ~107–155 MB for version/doctor; actual model work adds more and is bounded
+  by RSS limits: 1536/2304 MB on the 8 GB test device). The base app cost is
+  unchanged until a harness is installed/run.
+- Backup/agent task tracking has no background service or startup cost:
+  `libx5agent.so` runs only for `x5agent` commands/supervisors; on app
+  startup a single `resume all --quiet` check runs, and the top bar polls
+  status only while the UI is active. Harness binaries and configs live in
+  `linux-home` and are excluded from the Alpine rootfs asset.
 - Performance work should preserve terminal-only lightness and explicitly
-  measure WebView-heavy layouts; low-end device tests are still required.
+  measure WebView-heavy layouts and low-end device behavior; low-end device
+  tests are still required.
 
 ---
 
@@ -1095,6 +1286,18 @@ The Phase 7 increase over Phase 6.1 is almost entirely `libx5backup.so`
 | 7 | Restoring task state killed shell before restore output/status finalized | Write files/`refs/latest`/status and notify before `state-restore` |
 | 7 | Per-pane history not persistent across panes/restores | `X5_HISTORY_FILE` per-pane history files captured and seeded |
 | 7 | Restore path validation gaps (unsafe manifest, rootfs, outside selection) | Pre-validate all paths, refuse `/`/rootfs/symlink escapes/outside selection |
+| 8 | `x5agent status | head` panicked on SIGPIPE | Restore default SIGPIPE in CLI |
+| 8 | Monitor alive check treated SELinux `EACCES` as dead | Treat `EPERM`/`EACCES` as alive |
+| 8 | Duplicate default-limit branch in `parse_run_args` | Removed; consistent limit resolution |
+| 8 | `AG`/`BK` notice reverted early | Sticky `noticeUntil` timer holds notice for full 3 s |
+| 8 | Wrapper rewrite cleanup could overwrite user-edited wrappers; `.local/state` missing | Preserve edited wrappers; create full agent/XDG layout |
+| 8 | Concurrent resume/run could start two supervisors | Per-task `flock` lock around supervisor |
+| 8 | Freebuff failed under Alpine gcompat (Phase 6) | Private glibc `2.44` loader/libc under harness dir; explicit `--library-path` wrapper |
+| 8 | OpenCode rootfs vs harness path mismatch | Wrapper prefers harness binary and falls back to legacy `/root/.local/bin`/`/usr/local/bin` |
+| 8 | OpenCode TUI colors/box/input broken | Bracketed paste, colon-form SGR, DCS/APC skip in `TerminalView` |
+| 8 | `x5 agent`/`x5agent` missing in `x5sh`; env not shared | Dispatch forwarding + default status; centralized env via `ShellProcess.applyNativeEnv` and guest env |
+| 8 | State dump/restore lacked real agent metadata/logs | Copy agent JSON + capped 512 KiB log tails |
+| 8 | CPU% scaled with integer truncation, showing 0% under spin | Correct `(dticks * 100_000) / (hz * dt_ms)` scaling; verified host/device nice +19 at 30 s |
 
 ### 10.2 Current known limits / technical debt
 
@@ -1133,8 +1336,31 @@ The Phase 7 increase over Phase 6.1 is almost entirely `libx5backup.so`
   guest; shared storage bind only added when root exists; write access
   depends on All Files Access; DNS fallback if network lookup unavailable.
 - Guest `/root` is `files/linux-home`, not host `/root`.
-- OpenCode is huge on storage/RAM; Freebuff glibc/Bun failed under gcompat
-  in Phase 6; node/npm removed but needed if updating via npm.
+- Optional harnesses are installed on demand under `linux-home` and are
+  large: OpenCode ~209 MB, Freebuff ~134 MB (plus configs); OpenCode TUI
+  measured ~610–724 MB RSS after a reply, headless run ~557–564 MB,
+  Freebuff `doctor` ~155 MB. A legacy Phase 6 OpenCode copy in the rootfs can
+  coexist with a harness install; uninstall does not delete rootfs files.
+- OpenCode updates use pinned hashes or `X5_OPENCODE_SHA256`; Freebuff
+  versions other than `0.2.39`/glibc `2.44` need `X5_FREEBUFF_SHA256`.
+
+**Agent tasks/harness:**
+
+- Resume restarts the tracked command via saved argv/`resume_argv`; it does
+  not checkpoint a harness's internal conversation. `--session` and
+  `resume-argv` are hooks for harnesses that support conversation resume.
+- Limits are per-process-tree RSS sampled from `/proc` once per second, not
+  cgroup/PSS enforcement; short spikes can overshoot before the next sample.
+  The hard-limit kill has a 5 s SIGSTOP grace by design (`X5_AGENT_GRACE_SEC`).
+- Agent UI is top-bar `ag`/`AG` summary/detail plus CLI (`x5agent
+  list/status/log`), not a graphical task manager. There is no built-in
+  model/provider auth; users configure login inside each harness, and no
+  credentials are bundled.
+- Luna is an adapter/stub until its binary/package/manifest is supplied; no
+  Luna-specific protocol is assumed. Custom harnesses rely on
+  `harness.json` fields.
+- Guest `/root` is `files/linux-home`; agent tasks run through `x5-linux`
+  when the command is not a host/absolute executable.
 
 **Backup and sync:**
 
@@ -1148,7 +1374,7 @@ The Phase 7 increase over Phase 6.1 is almost entirely `libx5backup.so`
   graphical snapshot browser/restore picker yet. `X5_BACKUP_DIR` alternate
   stores are for profiles/tests but top-bar status reads the default store.
 - `x5sh` lacks arrow-key history editing; task state captures cwd/history
-  metadata and agent session files for future Phase 8 agent resume.
+  metadata and agent task metadata/log tails for resume/backup.
 
 **UI/dark mode:**
 
@@ -1191,13 +1417,14 @@ to guess.
 
 ---
 
-## 12. Phase plans and remaining work (7–12)
+## 12. Phase plans and remaining work (9–12)
 
 This section combines the original `plan.md` sequence with the user's
-2026-12-28 decisions. Phase 7 is now implemented (complete 2026-12-29; see
-Sections 7.3, 8 and `docs/phase7-report.md`). Details marked **proposed**
-for Phases 8–12 are design directions to validate in that phase, not
-already-built facts.
+2026-12-28 decisions. Phases 7 and 8 are implemented (complete 2026-12-29
+and 2026-12-30; see Sections 7.3–7.4, 8 and `docs/phase7-report.md` /
+`docs/phase8-report.md`) and are retained below as completed scope. Details
+marked **proposed** for Phases 9–12 are design directions to validate in
+that phase, not already-built facts.
 
 ### Phase 7 — Local backup and device sync (complete 2026-12-29)
 
@@ -1251,9 +1478,12 @@ binaries/deletes (reported for manual resolution), git credentials/auth UX
 inside X5 (user-managed config), large file handling/chunk file count,
 snapshot retention policy/garbage collection.
 
-### Phase 8 — AI harness and agent optimizations
+### Phase 8 — AI harness and agent optimizations (complete 2026-12-30)
 
 **Goal:** make agent CLI work fast, light, resumable, and easy to add/remove.
+
+**Status:** complete on TB330FU as release `0.8.0-phase8`; host and device
+verification in `docs/phase8-report.md`.
 
 **Decided direction:**
 
@@ -1267,7 +1497,7 @@ snapshot retention policy/garbage collection.
 - Prepare for a future version of the user's own agent **Luna** to plug in.
 - Keep resource limits/resume/task-state goals from the original plan.
 
-**Proposed implementation approach (to refine in Phase 8):**
+**Approach (implemented in Phase 8):**
 
 1. Define a lightweight harness registry/config layer:
    - list available/installed harnesses;
@@ -1300,11 +1530,12 @@ snapshot retention policy/garbage collection.
 
 **Deliverables:** agent-ready environment; optional harness registry/install
 flow (OpenCode + Freebuff support; Luna-ready interface); resume/task state;
-resource limit controls/status; memory/CPU measurements.
+resource limit controls/status; memory/CPU measurements. **All delivered.**
 
-**Exit criteria:** OpenCode works optionally; Freebuff supported as
-optional harness; agent task survives app restart and resumes; memory stays
-within configured limits; base APK/rootfs remains lightweight.
+**Exit criteria (all verified):** OpenCode works optionally; Freebuff supported
+as optional harness; agent task survives app restart and resumes; memory
+stays within configured limits; base APK/rootfs remains lightweight
+(only `libx5agent.so` added, ~240 KB compressed, no harness/credentials).
 
 ### Phase 9 — Performance and testing
 
@@ -1556,9 +1787,10 @@ These are genuinely undecided or need future work/data:
    authentication/credential helper UX inside X5. (Store format, delta
    algorithm, git-store sync layout and Phase 7 scope/transport are
    implemented and verified.)
-2. **Phase 8 Freebuff compatibility:** whether a musl build exists/how to
-   run Freebuff cleanly under Alpine without gcompat failure, size/RAM
-   tradeoffs; exact Luna packaging/interface/timing (future).
+2. **Agent/harness follow-ups after Phase 8:** Luna binary/package and
+   manifest details (adapter is ready); harness conversation checkpoint
+   beyond saved `resume_argv`/`--session`; graphical task manager; whether
+   limits should use cgroups/PSS or finer sampling on low-RAM devices.
 3. **Phase 9 budgets and hardware:** exact APK/RAM/startup/battery budgets
    beyond provisional Phase 1 limits; availability of real low-end Android
    8+ arm64 test devices.
@@ -1596,6 +1828,7 @@ These are genuinely undecided or need future work/data:
 | `docs/phase6-report.md` | proot Alpine runtime, git/nano/Python/OpenCode |
 | `docs/phase6-1-report.md` | R8 release optimization, WebP, dark mode, release |
 | `docs/phase7-report.md` | Versioned backup store, task state, git sync, measurements |
+| `docs/phase8-report.md` | Optional harness registry, agent tasks, resume, RSS/CPU limits, measurements |
 | `docs/test-matrix.md` | Device classes and checks |
 | `docs/commands-minimal.md` | Shell built-ins, `x5` commands, core commands, runtime tools |
 | `vendor/README.md` | Vendored binaries, licenses, SHA-256 |
@@ -1619,17 +1852,20 @@ In `docs/screenshots/`:
   `phase6-1-release-tools.png`
 - Phase 7: `phase7-backup-status.png`, `phase7-restore.png`,
   `phase7-state-restore.png`, `phase7-sync.png`
+- Phase 8: `phase8-status.png`, `phase8-tools.png`, `phase8-harnesses.png`,
+  `phase8-freebuff.png`, `phase8-opencode-tui.png`, `phase8-resume.png`,
+  `phase8-limits.png`, `phase8-cpu.png`, `phase8-storage.png`
 
 ### 16.3 Latest release details
 
 | Field | Value |
 |---|---|
-| Tag / release | `v0.7.0-phase7` |
-| Release URL | https://github.com/PX-VOID/X5-workstation/releases/tag/v0.7.0-phase7 |
-| Asset | `x5-v0.7.0-phase7-arm64.apk` |
-| Size | 5,267,243 bytes (5.02 MiB) |
-| SHA-256 | `714696a3b7572e9220441080965514951d0704c76ef50e2296793ab3079e36f5` |
-| Version | versionCode 8, versionName `0.7.0-phase7` |
+| Tag / release | `v0.8.0-phase8` |
+| Release URL | https://github.com/PX-VOID/X5-workstation/releases/tag/v0.8.0-phase8 |
+| Asset | `x5-v0.8.0-phase8-arm64.apk` |
+| Size | 5,512,440 bytes (5.26 MiB) |
+| SHA-256 | `ebe8b279fef01e522e344c7d2b2f8e66b17c6db26d3a72e5e42e68ea5e043643` |
+| Version | versionCode 9, versionName `0.8.0-phase8` |
 | Requirements | Android 8.0+ (API 26), arm64-v8a only |
 | Signing | Local Android debug key (sideloading; private release key pending decision) |
 
@@ -1660,8 +1896,16 @@ backup list
 backup restore latest
 backup remote set /sdcard/x5remote.git main   # or any git URL
 backup sync "note"
+
+# Optional harnesses and agent tasks (inside X5 terminal)
+x5agent harness list
+x5agent harness install opencode
+x5agent harness install freebuff
+x5agent run --title task -- opencode run "check the tests"
+x5agent list
+x5agent log <id> --follow
 ```
 
 ---
 
-*End of report. Last updated: 2026-12-29.*
+*End of report. Last updated: 2026-12-30.*

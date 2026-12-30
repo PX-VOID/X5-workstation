@@ -2,7 +2,7 @@
 
 Phase 1 target: Android 8+ (API 26+), arm64 only. Small RAM and storage.
 
-See also the comprehensive [X5 project report](project-report.md) for full architecture, phase history, measurements, and future plans (Phases 8–12).
+See also the comprehensive [X5 project report](project-report.md) for full architecture, phase history, measurements, and future plans (Phases 9–12).
 
 ## Device classes
 
@@ -76,6 +76,31 @@ version when Phase 4 starts.
   moves the blue border; top-bar touch buttons work.
 - Cold start (3 runs), PSS/RSS with restored layout, APK size, process count.
 - Note any focus highlight, IME or WebView bug found and fixed.
+
+## Phase 8 checks on each device
+
+- `x5agent harness list` shows built-ins plus custom manifests; nothing
+  harness-related exists in APK/rootfs before installation.
+- `x5agent harness install opencode` verifies SHA-256, installs under
+  `linux-home/.x5/harnesses/opencode`; preflight, `opencode --version`,
+  headless run and interactive TUI work (including legacy fallback if a
+  Phase 6 rootfs copy exists).
+- `x5agent harness install freebuff` installs `0.2.39` + private glibc
+  loader/libc; preflight, `freebuff --version`, `freebuff doctor` work.
+- `luna` stub / custom `harness.json` discoverable and preflighted without
+  core changes.
+- Detached task (`x5agent run -- ...`) appears in `list`/top bar; logs
+  capture output; `stop`/`remove` clean up.
+- `am force-stop` + relaunch auto-resumes stale running/queued task
+  (`resumes` increments, new attempt logged); `--no-resume` opts out.
+- RSS hard limit: allocating beyond `--hard` triggers SIGSTOP, grace log,
+  SIGKILL, `status: killed`, `killed_by_limit: true`; soft RSS and sustained
+  CPU >90% for 30 s lower to nice +19; no `RLIMIT_AS` errors for V8/Bun.
+- `state-dump`/`state-restore` carry agent JSON metadata and log tails.
+- Top bar `ag`/`AG` status, guest env vars/XDG dirs, and harness config
+  dirs work; `du -sh` confirms optional harnesses stay in `linux-home`.
+- APK/rootfs remains lightweight (only `libx5agent.so` added); no
+  credentials bundled. Low-end Android 8+ checks still pending.
 
 ## Available hardware
 
@@ -208,3 +233,48 @@ integration suite with a fake control channel and two stores/bare remote.
   `phase7-state-restore.png`, `phase7-sync.png`.
 - Not checked: low-end Android 8+ arm64 device; non-config git merge
   conflict recovery UX; chunk GC/retention.
+
+## Lenovo TB330FU Phase 8 results (2026-12-30)
+
+Tested on release `0.8.0-phase8` (arm64-v8a, Android 14, 8 GB RAM,
+versionCode 9), plus host `cargo test --workspace` and host `x5agent`
+limit/resume/CPU smoke tests.
+
+- Harness install/preflight: OpenCode `1.19.6` (~209 MB, checksum verified)
+  and Freebuff `0.2.39` + private glibc `2.44` (~134 MB) installed under
+  `linux-home/.x5/harnesses`; preflight ok; harness list/info/env,
+  update, uninstall `--purge` smoke-tested; OpenCode legacy rootfs fallback
+  worked.
+- OpenCode runtime: `--version` 1.19.6; headless `run` completed; TUI replied
+  to `hi`; measured RSS 77–84 MB (`--version`), 557–564 MB headless, and
+  ~610–724 MB TUI after reply. Freebuff `--version` 0.2.39, `doctor` 7
+  checks passed (RSS 107/155 MB).
+- Resume after force-stop: detached `x5agent run --title release-resume --
+  sleep 120`; force-stop + relaunch auto-resumed with `resumes: 1`,
+  `attempt=2`, `status: running`, top bar `ag 1 run 4M`.
+- Limits: hard-limit task (`--soft 60 --hard 100`, 300 MB allocation) hit
+  317,864 KB, log showed SIGSTOP + 5 s grace + SIGKILL; final status
+  `killed`, peak 310 MB, `killed_by_limit true`, exit code 9. Soft limit
+  nice +19 verified in debug run; device CPU spin hit 99% and logged
+  `CPU above 90% for 30s (now 99%); lowering priority to nice +19` with
+  `cpu_niced true` (`phase8-cpu.png`). Host CPU spin reproduced the same
+  after fixing CPU percent scaling.
+- State/top bar: `state-dump`/`state-restore` copied/restored agent metadata
+  and logs; top bar `ag none` idle / `ag 1 run 4M` / `ag 0/1` and `AG`
+  notice; `x5 agent` and `x5 agents` forwarding verified.
+- Storage (both harnesses installed, `du -sh`): OpenCode 209.0 MB + config
+  14.3 MB, Freebuff 133.9 MB + config 7.5 KB, agents 14 KB; `/root` total
+  354.8 MB. No harness bytes in APK/rootfs.
+- Release measurements: APK 5,512,440 B (SHA-256
+  `ebe8b279fef01e522e344c7d2b2f8e66b17c6db26d3a72e5e42e68ea5e043643`),
+  `classes.dex` 174,296 B raw / 86,321 B deflated, `libx5agent.so`
+  459,328 B raw / 240,036 B deflated, 10 native libs; cold start
+  393/389/392 ms (median 392 ms, terminal-only); PSS 26,122–26,266 kB
+  (~26.2 MB, 3 processes) at terminal prompt.
+- Screenshots: `phase8-status.png`, `phase8-tools.png`,
+  `phase8-harnesses.png`, `phase8-freebuff.png`, `phase8-opencode-tui.png`,
+  `phase8-resume.png`, `phase8-limits.png`, `phase8-cpu.png`,
+  `phase8-storage.png`.
+- Not checked: low-end Android 8+ arm64 device; harness conversation
+  checkpointing beyond `--session`/`resume-argv`; Luna binary (adapter/stub
+  only).

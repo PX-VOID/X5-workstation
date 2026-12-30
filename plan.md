@@ -8,7 +8,7 @@ local Linux-style dev environment: terminal, file manager, browser, and
 tiling GUI. It runs AI harnesses and agent tasks, connects to cloud
 workspaces later, and keeps a full local backup so tasks can continue.
 
-See the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans (Phases 8–12).
+See the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans (Phases 9–12).
 
 ## 2. Locked decisions
 
@@ -60,11 +60,14 @@ These stay open until Phase 1 research gives data. Do not pick early.
    Confirmed on a real arm64 device in Phase 6 (W^X loader + link2symlink).
 2. **Cloud workspace integration.** The user will build it custom in the app
    terminal later. Protocol and services are not chosen.
-3. **Exact resource limits. PROVISIONAL in Phase 1.** Per-agent RSS soft /
-   hard caps: 200/256 MB on 2 GB devices, 320/384 MB on 3 GB, 400/512 MB on
-   4 GB+. Max agents: 2 on 2 GB, 4 on 4 GB+. CPU: nice +10, target 1 core
-   per agent. Details: `docs/research-report.md` Section 5. Tune in Phase 8
-   after measuring real agent CLIs.
+3. **Exact resource limits. TUNED in Phase 8.** Per-agent RSS soft / hard
+   caps by total RAM: 200/256 MB on 2 GB, 320/384 MB on 3 GB, 400/512 MB on
+   4 GB, 768/1024 MB on 6 GB, 1536/2304 MB above 6 GB (overridable with
+   `--soft`/`--hard` or `X5_AGENT_SOFT_MB`/`X5_AGENT_HARD_MB`). Max agents:
+   2 on 2 GB, 3 on 3 GB, 4 above. Start at nice +10; soft limit or CPU
+   >90% for 30 s → nice +19; hard limit SIGSTOP then SIGKILL after 5 s
+   grace; no `RLIMIT_AS`. Details: `docs/research-report.md` Section 5 and
+   `docs/phase8-report.md`.
 4. **Customization design.** Test if a small unchangeable APK base can hold a
    fully editable layer above it. If not, use source + build on device.
    Prove this in Phase 10.
@@ -324,6 +327,9 @@ Exit criteria:
 
 ### Phase 8 — AI harness and agent optimizations
 
+Status: **complete** (2026-12-30, real TB330FU; `0.8.0-phase8`). Details:
+`docs/phase8-report.md`.
+
 Goal: Make agent CLI work fast, light, and resumable.
 
 Tasks:
@@ -471,7 +477,7 @@ Exit criteria:
 | M3 | 4–5 | Browser and file managers work (Phases 4 and 5 done on real arm64 tablet; see Section 9) |
 | M4 | 6 | git, nano, Python, agent CLIs run (done on real arm64 tablet; see Section 9; release `0.6.1-phase6` published) |
 | M5 | 7 | Backup and sync work (done on real arm64 tablet; see Section 9; `0.7.0-phase7`) |
-| M6 | 8–9 | Agent resume, tuning, test report |
+| M6 | 8–9 | Agent harness/resume/limits done in Phase 8 (`0.8.0-phase8`); performance and test report pending Phase 9 |
 | M7 | 10–11 | Own-code editing and snapshot self-heal work |
 | M8 | 12 | Final release build with all features |
 
@@ -834,4 +840,69 @@ Status: complete on the real arm64 tablet (Lenovo TB330FU, Android 14,
   stores not reflected in default top-bar status, low-end Android 8+
   device checks.
 - Next: Phase 8 AI harness and agent optimizations.
+
+### Phase 8 results (2026-12-30)
+
+Status: complete on the real arm64 tablet (Lenovo TB330FU, Android 14,
+8 GB RAM). Details and evidence: `docs/phase8-report.md`.
+
+- New pure-`std` + `libc` Rust crate `rust/x5-agent/` (`libx5agent.so`
+  459,328 B raw / 240,036 B deflated): on-demand harness registry and
+  background agent task runner. No harness binary or credential is bundled
+  in the APK/rootfs.
+- Harnesses: optional pinned installers `opencode` (standalone musl
+  `1.19.6`; `2.6.7` pin also recorded) and `freebuff` (`0.2.39` glibc/Bun
+  with private glibc `2.44` loader under its harness dir, avoiding Alpine
+  `gcompat`). All install under `linux-home/.x5/harnesses` with checksum
+  verification; config under `linux-home/.config`. `luna` adapter/stub plus
+  custom `harness.json` discovery support future Luna/custom harnesses.
+  Commands: `x5agent harness list|info|env|preflight|install|update|uninstall`.
+- Agent-ready env: guest PATH starts with `/root/.x5/bin:/root/.local/bin`;
+  exports `X5_AGENT_HOME`, `X5_HARNESS_HOME`, `X5_HARNESS`, XDG config/
+  cache/data/state dirs and per-harness config env; managed wrappers and
+  OpenCode legacy `/root/.local/bin` + `/usr/local/bin` fallback.
+- Task runner: `x5agent run/list/status/log/stop/kill/resume/resume-argv/
+  remove`; JSON task metadata in `linux-home/.x5/agents/*.json`, logs in
+  `.x5/agents/logs/*.log`; `x5 agent`/`x5 agents` and `x5agent`/`agent`
+  forwarding in `x5sh`; top-bar `ag` summary and `AG` detailed notice.
+  Per-task `flock` prevents duplicate supervisors.
+- Resume and backup state: `MainActivity` calls `x5agent resume all --quiet`
+  at startup; stale running/queued tasks resume (`resumes` incremented,
+  `attempt=2`). `state-dump`/`state-restore` now copy agent JSON metadata and
+  capped log tails.
+- Resource limits: RAM-tuned soft/hard RSS defaults (8 GB: 1536/2304 MB,
+  max 4 agents), nice +10 start, soft limit nice +19, hard limit SIGSTOP
+  + 5 s grace then SIGKILL, CPU >90% for 30 s → nice +19; no `RLIMIT_AS`.
+  `--soft`/`--hard` and `X5_AGENT_SOFT_MB`/`X5_AGENT_HARD_MB` overrides.
+- Terminal/harness support: bracketed paste, colon-form SGR colors and
+  DCS/APC/PM/SOS skip in `TerminalView`; `ShellProcess.applyNativeEnv`
+  shares app/native env; `LinuxRuntime` creates agent/harness layout and
+  wrappers.
+- Exit criteria verified on TB330FU release: OpenCode `1.19.6` TUI answered
+  in a terminal pane (`phase8-opencode-tui.png`), headless `run` and
+  `--version` measured; Freebuff `0.2.39` `doctor` passed 7 checks
+  (`phase8-freebuff.png`, `phase8-harnesses.png`); task survived
+  `am force-stop` + relaunch and resumed (`phase8-resume.png`); 310 MB task
+  killed under 100 MB hard cap after SIGSTOP grace
+  (`phase8-limits.png`); soft limit nice +19 and CPU >90% → nice +19
+  verified (`phase8-cpu.png`); harness list/preflight/update/uninstall and
+  state-dump/restore verified; legacy fallback smoke-tested.
+- Measurements (release, terminal-only): APK **5,512,440 B** (SHA-256
+  `ebe8b279fef01e522e344c7d2b2f8e66b17c6db26d3a72e5e42e68ea5e043643`,
+  +245,197 B mostly `libx5agent.so`); `classes.dex` 174,296 B raw /
+  86,321 B deflated; 10 native libs; cold start 393/389/392 ms (median
+  **392 ms**); PSS **26,122–26,266 kB** (~26.2 MB, 3 processes) at terminal
+  prompt.
+  On-device harness storage with both installed: OpenCode 209 MB + config
+  14.3 MB, Freebuff 134 MB + config 7.5 KB; `/root` total 354.8 MB.
+- Published GitHub release `v0.8.0-phase8` with asset
+  `x5-v0.8.0-phase8-arm64.apk`; screenshots `docs/screenshots/phase8-*.png`
+  (tools, harnesses, OpenCode TUI, resume, limits, CPU throttle, storage,
+  status/freebuff).
+- Open: resume restarts saved argv/`resume_argv` (harness conversation
+  checkpoint depends on `--session`/harness support); limits are `/proc`
+  RSS sampling not cgroups; harnesses remain large optional downloads;
+  Luna adapter awaits Luna binary/package; agent UI is top-bar status + CLI;
+  low-end Android 8+ device checks remain for Phase 9.
+- Next: Phase 9 performance and testing.
 

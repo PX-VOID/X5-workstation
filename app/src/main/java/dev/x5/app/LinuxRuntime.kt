@@ -34,9 +34,79 @@ object LinuxRuntime {
         File(rootfsDir(ctx), "bin/busybox").exists() &&
             File(rootfsDir(ctx), READY_MARK).exists()
 
+    /** Create lightweight agent dirs and guest wrappers (no binaries bundled). */
+    fun ensureAgentLayout(ctx: Context) {
+        val app = ctx.applicationContext
+        val home = homeDir(app)
+        for (rel in listOf(
+            ".x5/agents", ".x5/agents/logs", ".x5/agents/tmp", ".x5/agents/cache",
+            ".x5/harnesses", ".x5/bin",
+            ".config/opencode", ".config/manicode", ".config/luna",
+            ".cache", ".local/share", ".local/state"
+        )) {
+            File(home, rel).mkdirs()
+        }
+        writeAgentWrapper(
+            File(home, ".x5/bin/opencode"),
+            "#!/bin/sh\n" +
+                "# X5 agent wrapper v1: opencode\n" +
+                "export OPENCODE_CONFIG_DIR=\"\${OPENCODE_CONFIG_DIR:-/root/.config/opencode}\"\n" +
+                "BIN=/root/.x5/harnesses/opencode/bin/opencode\n" +
+                "if [ ! -x \"\$BIN\" ]; then\n" +
+                "  for L in /root/.local/bin/opencode /usr/local/bin/opencode; do\n" +
+                "    if [ -x \"\$L\" ]; then BIN=\"\$L\"; break; fi\n" +
+                "  done\n" +
+                "fi\n" +
+                "if [ ! -x \"\$BIN\" ]; then\n" +
+                "  echo \"x5: opencode harness not installed (run: x5agent harness install opencode)\" >&2\n" +
+                "  exit 127\n" +
+                "fi\n" +
+                "exec \"\$BIN\" \"\$@\"\n"
+        )
+        writeAgentWrapper(
+            File(home, ".x5/bin/freebuff"),
+            "#!/bin/sh\n" +
+                "# X5 agent wrapper v1: freebuff\n" +
+                "export FREEBUFF_CONFIG_DIR=\"\${FREEBUFF_CONFIG_DIR:-/root/.config/manicode}\"\n" +
+                "H=/root/.x5/harnesses/freebuff\n" +
+                "if [ ! -x \"\$H/glibc/ld-linux-aarch64.so.1\" ] || [ ! -x \"\$H/bin/freebuff\" ]; then\n" +
+                "  echo \"x5: freebuff harness not installed (run: x5agent harness install freebuff)\" >&2\n" +
+                "  exit 127\n" +
+                "fi\n" +
+                "exec \"\$H/glibc/ld-linux-aarch64.so.1\" --library-path \"\$H/glibc\" \"\$H/bin/freebuff\" \"\$@\"\n"
+        )
+        writeAgentWrapper(
+            File(home, ".x5/bin/luna"),
+            "#!/bin/sh\n" +
+                "# X5 agent wrapper v1: luna\n" +
+                "export LUNA_CONFIG_DIR=\"\${LUNA_CONFIG_DIR:-/root/.config/luna}\"\n" +
+                "BIN=/root/.x5/harnesses/luna/bin/luna\n" +
+                "if [ -x \"\$BIN\" ]; then exec \"\$BIN\" \"\$@\"; fi\n" +
+                "echo \"x5: luna harness is ready for integration; place binary at /root/.x5/harnesses/luna/bin/luna\" >&2\n" +
+                "exit 127\n"
+        )
+    }
+
+    private fun writeAgentWrapper(file: File, content: String) {
+        try {
+            if (file.isFile) {
+                val old = file.readText()
+                // Respect user-edited wrappers; refresh our own managed wrappers.
+                if (old.isNotEmpty() && !old.contains("# X5 agent wrapper")) return
+                if (old == content && file.canExecute()) return
+            }
+            file.parentFile?.mkdirs()
+            file.writeText(content)
+            file.setExecutable(true, false)
+        } catch (e: Exception) {
+            Log.w(TAG, "agent wrapper write failed (${file.name}): ${e.message}")
+        }
+    }
+
     /** Start extraction in the background; cheap when already ready. */
     fun ensureExtractedAsync(ctx: Context) {
         val app = ctx.applicationContext
+        ensureAgentLayout(app)
         if (isReady(app) || extractionStarted) return
         extractionStarted = true
         Thread({
@@ -59,6 +129,7 @@ object LinuxRuntime {
         val rootfs = rootfsDir(app)
         homeDir(app).mkdirs()
         tmpDir(app).mkdirs()
+        ensureAgentLayout(app)
         if (isReady(app)) {
             writeResolvConf(app, rootfs)
             return
