@@ -2,13 +2,13 @@
 
 Date: 2026-12-31
 Repository: https://github.com/PX-VOID/X5-workstation
-Latest public release: `v0.10.0-phase10` (versionCode 11, versionName `0.10.0-phase10`)
-Current working tree: Phase 10 done on TB330FU (`0.10.0-phase10`, versionCode 11); low-end Android 8+ matrix open; Phase 11 next
+Latest public release: `v0.12.0-phase12` (versionCode 12, versionName `0.12.0-phase12`)
+Current working tree: Phases 11–12 done on TB330FU + host tests; docs site published; low-end Android 8–11 matrix/battery open
 
 This is the comprehensive reference report for X5: what the project is, how
 it works, why the main pieces were built the way they are, how the work was
 done and verified, what is still incomplete, and how the remaining phases
-(10–12) are intended to be built.
+(10–12) were intended to be built (Phases 10–12 are now done; see results).
 
 It is written to be analyzable and honest about evidence:
 
@@ -1239,6 +1239,7 @@ GitHub releases:
 | 8 AI harnesses + agents | release | **5,512,440 B** | **392 ms** terminal-only | **~26.2 MB** (3 procs) |
 | 9 line editor + terminal/input fixes | release | 5,518,772 B | 421 ms terminal-only | ~25.6 MB terminal-only; 74.0 MB with browser + fm |
 | 10 editable layer + base lock | release | 5,535,576 B | 332 ms restored 2-pane custom theme | 27.8 MB (2-pane custom theme) |
+| 12 snapshots/self-heal + onboarding + source + trimmed rootfs | release | 5,490,544 B | 355 ms fresh | 28.6 MB terminal prompt |
 
 Note: cold-start and PSS values depend on restored layout (WebView panes
 add large memory/startup cost). Always compare like-for-like layouts.
@@ -1956,12 +1957,12 @@ In `docs/screenshots/`:
 
 | Field | Value |
 |---|---|
-| Tag / release | `v0.10.0-phase10` |
-| Release URL | https://github.com/PX-VOID/X5-workstation/releases/tag/v0.10.0-phase10 |
-| Asset | `x5-v0.10.0-phase10-arm64.apk` |
-| Size | 5,535,576 bytes (5.28 MiB) |
-| SHA-256 | `de398df1d12cd38fea24b7e0855e059c267c9b77b1650586ae274df29c563031` |
-| Version | versionCode 11, versionName `0.10.0-phase10` |
+| Tag / release | `v0.12.0-phase12` |
+| Release URL | https://github.com/PX-VOID/X5-workstation/releases/tag/v0.12.0-phase12 |
+| Asset | `x5-v0.12.0-phase12-arm64.apk` |
+| Size | 5,490,544 bytes (5.24 MiB) |
+| SHA-256 | `e639b172bbad630e4326303ba018edeedaeae048ac3a01327292ec00ef7ba08b` |
+| Version | versionCode 12, versionName `0.12.0-phase12` |
 | Requirements | Android 8.0+ (API 26), arm64-v8a only |
 | Signing | Local Android debug key (sideloading; private release key pending decision) |
 

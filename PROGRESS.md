@@ -16,8 +16,8 @@ Updated: 2026-12-31
 | 8 | AI harness and agent optimizations | **Done** (real arm64 tablet, verified `0.8.0-phase8` release) | `docs/phase8-report.md`, `docs/screenshots/phase8-*.png` |
 | 9 | Performance and testing | **Done on TB330FU (T5)**; low-end Android 8+ matrix open | `docs/phase9-report.md`, `docs/user-help.md`, `docs/screenshots/phase9-*.png` |
 | 10 | Full customization | **Done on TB330FU + host tests** (`0.10.0-phase10`, versionCode 11) | `docs/phase10-report.md`, `docs/screenshots/phase10-*.png` |
-| 11 | Snapshots and self-heal | Not started | — |
-| 12 | Final integration and release | Not started | — |
+| 11 | Snapshots and self-heal | **Done on TB330FU + host tests** (`0.12.0-phase12`) | `docs/phase11-report.md`, `docs/screenshots/phase11-*.png` |
+| 12 | Final integration and release | **Done on TB330FU + host tests** (`0.12.0-phase12`), docs site published; low-end Android 8–11 matrix/battery open | `docs/phase12-report.md`, `docs/index.html` |
 
 See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements across all phases, and future plans (Phases 11–12).
 
@@ -231,3 +231,58 @@ Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-
 - **2026-12-30 13:20** — Phase 9 (TB330FU part): completed shell line editor and terminal escape/input fixes from the previous session, verified them on TB330FU release `0.9.0-phase9` (line editing, history, `Ctrl+C/L`, reverse video, 3-pane restore), measured cold start (median 421 ms) and PSS (25.6 MB terminal-only; 73.98 MB with browser + file manager), wrote `scripts/verify-release.sh` (PASS with `--tests --device`), `docs/user-help.md`, `docs/phase9-report.md`, and updated `plan.md`, `README.md`, `PROGRESS.md`, `docs/project-report.md`. Low-end Android 8+ device matrix and battery profiling remain open.
 - **2026-12-30 09:35** — Phase 8 complete: implemented `rust/x5-agent` (optional harness registry/installers for OpenCode, Freebuff via private glibc, Luna stub/custom manifests; detached task runner with JSON metadata/logs, auto-resume, RAM-tuned RSS soft/hard limits, CPU nice throttle, per-task flock), wired app/shell/terminal env and state capture/restore, and fixed SIGPIPE, SELinux alive check, notice timing, wrapper preservation, and CPU% scaling. Verified host workspace tests and TB330FU release `0.8.0-phase8` (versionCode 9): OpenCode TUI/headless, Freebuff doctor 7/7, force-stop resume, 310 MB hard-limit kill, CPU/soft nice +19, state dump/restore, harness storage. Final release APK 5,512,440 B (SHA-256 `ebe8b279fef01e522e344c7d2b2f8e66b17c6db26d3a72e5e42e68ea5e043643`), cold start median 392 ms, PSS 26,122–26,266 kB; wrote `docs/phase8-report.md`, 9 screenshots, updated all docs; committed, pushed, published GitHub release `v0.8.0-phase8`.
 - **2026-12-31 15:10** — Phase 10 complete: implemented immutable APK base + editable layer (`Layer.kt`: theme/terminal/browser/files configs, live layout.json, base manifest/hash lock, safe path resolver), live theme/config apply across terminal/top bar/chips/panes/browser/file manager, shell rc/alias/`layer` builtin/layer-bin override/auto-reload, guest `ENV`/PATH wiring, `x5 layer ...`/`x5 layout ...` controls and `LY` button, help/docs. Host `scripts/test-layer.sh` + `cargo test --workspace` + `verify-release.sh --tests` PASS; fixed `verify-release.sh` aapt2 SIGPIPE and base-manifest read-only rewrite on upgrade. Device-verified on TB330FU release `0.10.0-phase10` (versionCode 11) with inside-X5 theme, shell alias/bin, layout edits live via reload (same pid), base verify/escape rejection, and restart persistence; screenshots `phase10-*.png`. Release APK 5,535,576 B (SHA-256 `de398df1d12cd38fea24b7e0855e059c267c9b77b1650586ae274df29c563031`), cold start median 332 ms, PSS 27,811 kB; optional on-device full-source rebuild flow remains deferred.
+
+
+## Phase 11 — Snapshots and self-heal (2026-12-31)
+
+Status: **done** on TB330FU + host tests; included in `0.12.0-phase12`
+(versionCode 12). Report: `docs/phase11-report.md`.
+
+- [x] `Snapshots.kt`: dedicated `files/x5-selfheal` store via
+  `libx5backup.so --store`, layer-only selection, no `X5_HOME` in child env,
+  keep count file (default 5), fingerprint excluding `.revision`, status,
+  list, detail, take/takeIfChanged, prune, restore (`--no-state`), last-good
+  snapshot and heal record.
+- [x] Rust `x5backup prune [--keep N] [--dry-run]` removes old manifests and
+  unreferenced chunks; host `cargo test --workspace` PASS.
+- [x] `Layer.kt`: health checks for base verify, required layer files,
+  config errors, layout JSON (incl. splits), defaults repair.
+- [x] Boot/reload self-heal in `MainActivity.kt`: boot restores last good or
+  repairs defaults and records heal; clean boot/reload takes snapshot if
+  changed; base errors are warnings/errors and not hidden by layer restore.
+- [x] Top-bar `SN` (tap take, long-press status) and `?` guide buttons;
+  status line shows snapshot summary; `x5 snapshot ...` commands.
+- [x] Onboarding first-run wizard (`Onboarding.kt`): theme preview, layout
+  preset, aliases, quick tips, Guide/Start; writes layer files and reloads
+  live; `setup_done_v1` prefs; `x5 setup [reset|guide]`.
+- [x] Device verify: manual snapshot + broken theme reload auto-restore,
+  broken JSON boot auto-restore, `SN` tap/long-press, `?` guide, onboarding
+  fresh choose/complete; screenshots `docs/screenshots/phase11-*.png`.
+- [x] Host test `scripts/test-snapshots.sh` wired into
+  `scripts/verify-release.sh --tests`; PASS.
+
+## Phase 12 — Final integration and release (2026-12-31)
+
+Status: **done** on TB330FU + host tests. Report:
+`docs/phase12-report.md`. Release: `0.12.0-phase12` (versionCode 12).
+
+- [x] On-device source flow: `SourceTools.kt`, `x5 source
+  status|fetch|edit|build|install|log`, `scripts/on-device-build.sh`;
+  fetch/status/build-refusal verified on fresh-cleared device.
+- [x] Size pass: trimmed unused OpenSSL engine/module dirs and Alpine keys
+  from rootfs, deterministic recompress; asset 3,949,657 → 3,882,746 B;
+  APK 5,535,576 → 5,490,544 B. Fresh extraction + `apk add git` verified.
+- [x] Docs site in `docs/` (`index.html`, `style.css`, `.nojekyll`, logo)
+  published via GitHub Pages from `main` `/docs`.
+- [x] Docs: `docs/on-device-source.md`, `docs/user-help.md`,
+  `docs/commands-minimal.md`, `docs/test-matrix.md`,
+  `docs/project-report.md`, `docs/phase11-report.md`,
+  `docs/phase12-report.md`, README, PROGRESS, plan.
+- [x] Version bump to 12 / `0.12.0-phase12`; release build verified with
+  `scripts/verify-release.sh --tests` PASS.
+- [x] Fresh-clear device verification: onboarding, trimmed rootfs, `git`,
+  snapshots/self-heal, source status/fetch/refusal, cold start median
+  355 ms, PSS 28,625 kB, release smoke PASS.
+- [x] Commit, push, tag `v0.12.0-phase12`, publish GitHub release with APK.
+- [ ] Low-end Android 8–11 real-device matrix and battery profiling: open
+  (no test hardware).

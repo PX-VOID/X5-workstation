@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X5 — Small Linux-style workspace for Android</title>
+<meta name="description" content="X5 is a tiny, fast Linux-style dev workspace for Android 8+: tiling terminal, browser, files, Alpine tools, backup/sync, editable layer, snapshots and self-heal.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top"><img src="assets/x5-logo.png" alt=""> X5</a>
+    <nav class="navlinks">
+      <a href="#features">Features</a>
+      <a href="#guide">Guide</a>
+      <a href="#customize">Customize</a>
+      <a href="#snapshots">Snapshots</a>
+      <a href="#commands">Commands</a>
+      <a href="#download">Download</a>
+      <a href="https://github.com/PX-VOID/X5-workstation">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap hero">
+    <div class="hero-grid">
+      <div>
+        <div class="kicker">arm64 · Android 8.0+ · no root</div>
+        <h1>A tiny <span>Linux-style workspace</span> for Android.</h1>
+        <p class="lead">X5 packs tiling terminal panes, a browser, file managers, Alpine tools
+          (<code>git</code>, <code>nano</code>, Python), local backup + git sync, a live editable
+          layer, and snapshots that self-heal. All in a single 5.49 MB APK (5.24 MiB).</p>
+        <div class="actions">
+          <a class="btn primary" href="https://github.com/PX-VOID/X5-workstation/releases/latest">Download APK</a>
+          <a class="btn" href="#guide">Read the guide</a>
+          <a class="btn" href="https://github.com/PX-VOID/X5-workstation/blob/main/docs/user-help.md">Full user help</a>
+        </div>
+        <div class="stats">
+          <div class="stat"><b>5.49 MB</b><span>release APK</span></div>
+          <div class="stat"><b>arm64-v8a</b><span>only · minSdk 26</span></div>
+          <div class="stat"><b>No root</b><span>no ADB or Shizuku</span></div>
+          <div class="stat"><b>Self-heal</b><span>keeps last good layer</span></div>
+        </div>
+      </div>
+      <div class="hero-art">
+        <img src="screenshots/phase11-onboarding.png" alt="X5 first-run setup wizard">
+        <div class="cap">first launch · pick a theme, layout and extras</div>
+      </div>
+    </div>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>Small, fast, useful</h2>
+      <p class="sub">One APK. No AndroidX or third-party libraries. Built with Kotlin + Rust.</p>
+      <div class="grid">
+        <div class="card"><h3>Terminal + tiling</h3><p>Split panes, tabs, resize, workspaces and keyboard shortcuts. Runs a real PTY shell with line editing and history.</p></div>
+        <div class="card"><h3>Browser + files</h3><p>Multi-tab WebView browser and a two-pane file manager with storage access, copy/move, search and open-in-terminal.</p></div>
+        <div class="card"><h3>Alpine tools runtime</h3><p>On-demand proot runtime with <code>git</code>, <code>nano</code>, <code>python3</code>, <code>apk</code>, <code>ssh</code> and more. No root needed.</p></div>
+        <div class="card"><h3>Backup + sync</h3><p>Content-addressed delta snapshots of selected folders and task state, with git push/pull sync to your own remote.</p></div>
+        <div class="card"><h3>Editable layer</h3><p>Theme, terminal, browser, files, layout and shell rc live under <code>~/.x5/layer</code>. Edit and reload live.</p></div>
+        <div class="card"><h3>Snapshots + self-heal</h3><p>Small delta snapshots of the layer. A broken boot or reload restores the last good snapshot automatically.</p></div>
+        <div class="card"><h3>Agent tasks</h3><p>Optional on-demand harness wrappers (OpenCode, Freebuff, Luna-ready) with resumable background tasks and RSS/CPU limits.</p></div>
+        <div class="card"><h3>Two file managers</h3><p>Touch file manager and <code>x5fm</code> terminal UI. Grant storage once to browse real device files.</p></div>
+        <div class="card"><h3>On-device source</h3><p>Fetch the repo with <code>x5 source fetch</code>, edit in a terminal, and build when an optional toolchain is installed.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="guide">
+    <div class="wrap">
+      <h2>Quick guide</h2>
+      <p class="sub">Short version. The in-app <kbd>?</kbd> card and <a href="https://github.com/PX-VOID/X5-workstation/blob/main/docs/user-help.md">user help</a> have every detail.</p>
+      <div class="two">
+        <div class="shot">
+          <img src="screenshots/phase11-guide.png" alt="X5 in-app quick guide">
+          <p>In-app guide: tap <kbd>?</kbd> or run <code>x5 guide</code>.</p>
+        </div>
+        <div class="guide-block">
+          <h3>First launch</h3>
+          <ul>
+            <li>Pick a theme (Midnight, Amber, Forest, Slate), layout (Single, Dev split, Two terms) and optional aliases.</li>
+            <li>Open the command launcher with <kbd>:</kbd> or the launcher button.</li>
+            <li>Top bar: <code>+</code> new workspace, <code>T+</code>/<code>B+</code>/<code>F+</code> split pane, <code>LY</code> reload layer, <code>SN</code> snapshot, <code>?</code> guide.</li>
+            <li>Grant storage in the Files pane to use <code>Download/</code>, <code>Documents/</code> and more.</li>
+          </ul>
+        </div>
+      </div>
+      <div style="height:16px"></div>
+      <div class="guide-grid">
+        <div class="guide-block">
+          <h3>Panes and keys</h3>
+          <table>
+            <tr><th>Action</th><th>Keys</th></tr>
+            <tr><td>Focus pane</td><td><kbd>Alt</kbd> + arrows or <code>H/J/K/L</code></td></tr>
+            <tr><td>Split terminal / browser / files</td><td><kbd>Alt+Shift</kbd> + arrow</td></tr>
+            <tr><td>Resize pane</td><td><kbd>Ctrl+Alt</kbd> + arrow</td></tr>
+            <tr><td>Move / swap pane</td><td><kbd>Ctrl+Alt+Shift</kbd> + arrow</td></tr>
+            <tr><td>Close pane</td><td><kbd>Alt+W</kbd></td></tr>
+            <tr><td>Command launcher</td><td><kbd>Alt+P</kbd> or <kbd>:</kbd> button</td></tr>
+          </table>
+        </div>
+        <div class="guide-block">
+          <h3>Launcher examples</h3>
+          <pre>term
+browser https://example.com
+files /sdcard/Download
+split right browser
+ws new
+layer reload
+layout save dev
+snapshot take before-change
+backup status
+help</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="customize">
+    <div class="wrap">
+      <h2>Customize live</h2>
+      <p class="sub">Everything you can tune is in the editable layer. The APK base is locked and verified.</p>
+      <div class="two">
+        <div>
+          <p>Files under <code>~/.x5/layer</code> (guest <code>/root/.x5/layer</code>):</p>
+          <table>
+            <tr><th>File</th><th>Purpose</th></tr>
+            <tr><td><code>theme.json</code></td><td>UI + terminal colors (<code>#RRGGBB</code>)</td></tr>
+            <tr><td><code>terminal.json</code></td><td>Font size, scrollback, 16-color palette</td></tr>
+            <tr><td><code>layout.json</code></td><td>Live tiling layout; edit + reload</td></tr>
+            <tr><td><code>layouts/*.json</code></td><td>Saved layout presets</td></tr>
+            <tr><td><code>browser.json</code></td><td>Search URL, home page, user agent</td></tr>
+            <tr><td><code>files.json</code></td><td>Hidden files, start path</td></tr>
+            <tr><td><code>shell/rc.sh</code></td><td>Env vars, aliases for X5 shell</td></tr>
+            <tr><td><code>shell/guest-rc.sh</code></td><td>Env file for Alpine guest shell</td></tr>
+            <tr><td><code>bin/</code></td><td>Executable tools added to PATH</td></tr>
+          </table>
+        </div>
+        <div class="guide-block">
+          <h3>Edit + reload</h3>
+          <pre># get a path, then edit with nano/vim
+x5 layer edit theme.json
+nano ~/.x5/layer/theme.json
+
+# apply theme/config/layout + shell rc live
+x5 layer reload
+# or tap LY in the top bar
+
+# check the immutable APK base
+x5 layer verify
+x5 layer status</pre>
+          <p>Invalid colors or JSON are reported. By default the old value stays;
+            with snapshots on, a broken reload restores the last good snapshot.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="snapshots">
+    <div class="wrap">
+      <h2>Snapshots and self-heal</h2>
+      <p class="sub">Keep the last 5 layer snapshots in a tiny chunk store. Break something on purpose — X5 boots back to the last good state.</p>
+      <div class="two">
+        <div class="shot">
+          <img src="screenshots/phase11-selfheal.png" alt="X5 self-heal after broken theme reload">
+          <p>Broken theme on purpose: reload detects it, restores the last good snapshot and reports what changed.</p>
+        </div>
+        <div class="guide-block">
+          <h3>Commands</h3>
+          <pre>x5 snapshot status
+x5 snapshot take before-change
+x5 snapshot list
+x5 snapshot restore latest
+x5 snapshot restore &lt;id&gt;
+x5 snapshot keep 5
+x5 snapshot health</pre>
+          <ul>
+            <li><code>SN</code> in the top bar takes a manual snapshot; long-press shows status.</li>
+            <li>A snapshot is taken after a clean boot or reload, and before risky changes.</li>
+            <li>Boot/reload checks the base, required files, config and layout.</li>
+            <li>On failure X5 restores the last good snapshot and shows what changed/restored.</li>
+            <li>Storage stays small: repeated snapshots share unchanged chunks (host test keeps delta objects tiny).</li>
+          </ul>
+        </div>
+      </div>
+      <div style="height:16px"></div>
+      <div class="shot">
+        <img src="screenshots/phase11-boot-selfheal.png" alt="X5 boot self-heal status">
+        <p>Boot self-heal: a broken <code>theme.json</code> is restored automatically on launch.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="commands">
+    <div class="wrap">
+      <h2>Command cheat sheet</h2>
+      <p class="sub">Panes: <code>x5 ...</code> from any shell or the <kbd>:</kbd> launcher. Tools: <code>x5 layer</code>, <code>x5 layout</code>, <code>x5 snapshot</code>, <code>x5 source</code>, <code>x5 backup</code>, <code>x5agent</code>.</p>
+      <div class="guide-grid">
+        <div class="guide-block">
+          <h3>Workspace + layer</h3>
+          <pre>x5 term
+x5 split right browser
+x5 files /sdcard/Download
+x5 ws new
+x5 layout save NAME
+x5 layout load NAME
+x5 layer reload
+x5 layer verify
+x5 layer edit theme.json
+x5 setup
+x5 guide</pre>
+        </div>
+        <div class="guide-block">
+          <h3>Backup, sync, agents</h3>
+          <pre>x5 backup add ~/notes
+x5 backup snapshot
+x5 backup list
+x5 backup remote set URL [branch]
+x5 backup sync
+x5 backup prune --keep 5
+
+x5agent run --title job -- cmd ...
+x5agent list
+x5agent log ID</pre>
+        </div>
+        <div class="guide-block">
+          <h3>Alpine tools</h3>
+          <pre>git --version
+nano file.txt
+python3 script.py
+apk add PACKAGE
+ssh user@host</pre>
+          <p>The Alpine runtime extracts on first Linux tool use (a few seconds once).</p>
+        </div>
+        <div class="guide-block">
+          <h3>On-device source</h3>
+          <pre>x5 source status
+x5 source fetch
+x5 source edit
+x5 source build
+x5 source install
+x5 source log</pre>
+          <p>No SDK/JDK/Rust bundled to keep X5 tiny. Fetch/edit always works;
+            build needs optional tools (see <a href="https://github.com/PX-VOID/X5-workstation/blob/main/docs/on-device-source.md">on-device source</a>).</p>
+        </div>
+      </div>
+      <div style="height:16px"></div>
+      <div class="note">Full command list: <a href="https://github.com/PX-VOID/X5-workstation/blob/main/docs/commands-minimal.md">commands-minimal.md</a> ·
+        Help: <a href="https://github.com/PX-VOID/X5-workstation/blob/main/docs/user-help.md">user-help.md</a> ·
+        Test matrix: <a href="https://github.com/PX-VOID/X5-workstation/blob/main/docs/test-matrix.md">test-matrix.md</a></div>
+    </div>
+  </section>
+
+  <section id="download">
+    <div class="wrap">
+      <h2>Download</h2>
+      <p class="sub">Release APK for arm64-v8a Android 8.0+ (minSdk 26). No root, ADB or Shizuku required on the device.</p>
+      <div class="two">
+        <div class="card">
+          <h3>Get the latest APK</h3>
+          <p>Each phase is published as a GitHub release with checksums and notes.</p>
+          <div class="actions">
+            <a class="btn primary" href="https://github.com/PX-VOID/X5-workstation/releases/latest">Latest release</a>
+            <a class="btn" href="https://github.com/PX-VOID/X5-workstation">Source code</a>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Install</h3>
+          <p>Allow install from your file manager/browser, open the APK, and tap Install.
+            On first launch X5 shows the setup wizard. Everything stays on-device;
+            network is only used when you browse, sync, fetch source, or install optional tools.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>X5 — Partial OS for Android · Apache-2.0 · built with Kotlin + Rust</span>
+    <span><a href="https://github.com/PX-VOID/X5-workstation">GitHub repo</a> · <a href="https://github.com/PX-VOID/X5-workstation/releases">Releases</a> · <a href="https://github.com/PX-VOID/X5-workstation/blob/main/README.md">README</a></span>
+  </div>
+</footer>
+</body>
+</html>

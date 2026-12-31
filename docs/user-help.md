@@ -9,7 +9,16 @@ permissions only.
 
 ## 1. First start
 
-- Open **X5**. It restores the last saved layout (or opens one terminal).
+- Open **X5**. On first launch a short **setup wizard** appears: pick a theme
+  (Midnight, Amber, Forest or Slate, with a live terminal preview), a layout
+  preset (Single, Dev split or Two terms), and optionally add helpful aliases
+  (`ll`, `gs`, `py`, `snap`). Tap **Guide** for quick help or **Start using
+  X5** to save and start immediately. You can reopen it later with
+  `x5 setup`; `x5 setup reset` makes the next launch show it again.
+- Tap **?** in the top bar (or run `x5 guide`) to open the in-app quick
+  guide. The same guide is on the docs site:
+  https://px-void.github.io/X5-workstation/
+- X5 restores the last saved layout (or opens one terminal).
 - `HOME` and the shell start in the app files directory
   (`/data/user/0/dev.x5.app/files`).
 - To work with real device files (`Download/`, `Documents/`, ...), open the
@@ -35,8 +44,11 @@ permissions only.
 | Command launcher | `Alt+P` or `Ctrl+Shift+P` | `:` button |
 | Copy / paste selection | `Ctrl+Shift+C` / `Ctrl+Shift+V` | long-press terminal |
 
-The top bar shows the workspace, pane count, focused pane, backup (`bk`)
-status, and agent (`ag`) status. Tap `BK` or `AG` for details.
+The top bar shows the workspace, pane count, focused pane, backup (`bk`),
+snapshot (`snapshots=...`) and agent (`ag`) status. Buttons: `+` new
+workspace, `T+`/`B+`/`F+` split, `BK` backup detail, `AG` agent detail,
+`LY` reload editable layer, `SN` take snapshot (long-press: snapshot
+detail), `?` quick guide, `:` command launcher.
 
 ## 3. Terminal
 
@@ -96,6 +108,9 @@ x5 workspace new         # create/switch workspace (x5 ws 2)
 x5 save                  # save layout now
 x5 layer status|reload|base|verify|edit REL|list
 x5 layout list|save [NAME]|load NAME|reload
+x5 snapshot status|take [LABEL]|list|restore latest|ID|keep N|prune|health
+x5 source status|fetch|edit|build|install|log
+x5 setup [reset|guide] | x5 guide
 ```
 
 Browser commands from a shell or launcher: `tab`, `back`, `forward`,
@@ -327,11 +342,72 @@ in the layer files.
   `x5 layer edit ../escape` returns `path escapes editable layer; base is
   locked`. Symlink escapes are also rejected by canonical path checking.
 - The editable layer covers configuration/theme/layout/scripts/tools. The
-  compiled Kotlin UI and Rust shell/native code are part of the base; edit
-  those only in a source checkout and rebuild the APK on a host (optional
-  on-device full-source build toolchain is not implemented yet).
+  compiled Kotlin UI and Rust shell/native code are part of the base; source
+  can be fetched and edited on device with `x5 source fetch` / `x5 source
+  edit`, and rebuilt when an optional JDK/Android SDK/NDK/Rust toolchain is
+  installed. No such toolchain is bundled; see `docs/on-device-source.md`.
 
-## 10. Files and folders X5 uses
+## 10. Snapshots and self-heal
+
+X5 keeps a small delta snapshot store of the editable layer at
+`files/x5-selfheal` (separate from backup `files/x5-backup`). It stores only
+the layer (theme, terminal, browser, files, layout, layouts, shell rc and
+`bin/` scripts), never user files, rootfs or the immutable APK base.
+
+- **Automatic:** a clean boot or `x5 layer reload` takes a snapshot when the
+  layer changed. Manual: tap `SN` or run `x5 snapshot take [label]`.
+- **Health check:** boot and reload verify the base lock, required layer
+  files, config values (colors, palette, `{q}`, ranges, JSON) and layout
+  JSON. `x5 snapshot health` runs the same check on demand.
+- **Self-heal:** if boot or reload finds the layer broken, X5 restores the
+  last good snapshot automatically (or repairs missing defaults), records
+  the heal and reports what happened. A base verification failure is shown
+  as an error/warning and is not hidden by layer restore.
+- **Retention:** default keep 5 (`files/x5-selfheal/keep`); change with
+  `x5 snapshot keep N`. Prune old snapshots and unreferenced chunks with
+  `x5 snapshot prune` (or `x5backup prune --store files/x5-selfheal
+  --keep N`). `--dry-run` is supported.
+- **Commands:**
+
+```sh
+x5 snapshot status             # count, latest, store size, keep, last heal
+x5 snapshot take before-change # manual snapshot
+x5 snapshot list               # id, label, time, size
+x5 snapshot restore latest     # or: x5 snapshot restore <id>
+x5 snapshot keep 5             # retention count
+x5 snapshot prune              # remove old snapshots + unused chunks
+x5 snapshot health             # check base/layer/config/layout now
+```
+
+`x5 snapshot restore` restores layer files only (`--no-state`); app task
+state and layout prefs are left alone. `x5 layer reload` applies the
+restored layer and reports the snapshot result. Snapshot labels are for
+your reference; ids look like `s<millis>-<rand>-<hex>`.
+
+## 11. On-device source (optional)
+
+X5 does not bundle JDK, Android SDK/NDK or Rust (hundreds of MB). You can
+still fetch and edit the source on device using the Alpine `git` runtime:
+
+```sh
+x5 source status      # source state + rootfs/git/java/gradle/rust/sdk checks
+x5 source fetch       # git clone (or pull) into files/x5-src, background
+x5 source log         # background fetch/build log tail
+x5 source edit        # open terminal at source (edit with nano/vim)
+x5 source build       # build when optional tools exist; else clear refusal
+x5 source install     # copy built release APK to Download/X5-dev-<stamp>.apk
+```
+
+`x5 source fetch` requires Alpine `git` (`apk add --no-cache git`). A full
+on-device build additionally needs JDK 17, Rust/Cargo, Android SDK platform
+35 + build-tools (`aapt2`) and NDK, with `ANDROID_HOME`/`ANDROID_NDK_HOME`
+set (for example an SDK copied to `/sdcard/Android/Sdk`). Without them,
+`x5 source build` reports the exact missing tools and points to
+`docs/on-device-source.md`; build on a host PC with `scripts/build-release.sh`.
+`x5 source install` only copies the APK; Android asks you to confirm install
+from Files/Downloads.
+
+## 12. Files and folders X5 uses
 
 | Path | Contents |
 |---|---|
@@ -343,9 +419,12 @@ in the layer files.
 | `files/linux-home/.x5/layer/` (`$X5_LAYER_DIR`) | Editable layer: `theme.json`, `terminal.json`, `browser.json`, `files.json`, `layout.json`, `layouts/`, `shell/rc.sh`, `shell/guest-rc.sh`, `bin/` |
 | `files/x5-base.lock.json` | Immutable APK/native-library hash manifest for `x5 layer verify` |
 | `files/x5-backup/` | Backup store (`X5_BACKUP_DIR` overrides) |
+| `files/x5-selfheal/` | Self-heal snapshot store (layer-only, default keep 5) |
+| `files/x5-src/` | Optional on-device source checkout (`x5 source fetch`) |
+| `files/x5-source.log` | Background `x5 source` log tail |
 | `/sdcard` in guest, `/storage/emulated/0` | Device shared storage (needs storage access) |
 
-## 11. Troubleshooting
+## 13. Troubleshooting
 
 - **Storage files are not visible:** grant All files access from the file
   manager's **Grant Storage** badge; reopen the pane.
@@ -367,5 +446,14 @@ in the layer files.
   entries if the installed APK/native libraries differ from the recorded
   manifest (for example after a reinstall/upgrade or tampering). Reinstall
   the matching release APK; the base itself is read-only to the app.
+- **Snapshots/self-heal:** `x5 snapshot status` shows store count/latest/
+  size and last heal; `x5 snapshot list` lists ids/labels; `x5 snapshot
+  restore latest` restores the last good layer. If self-heal itself
+  restored something, the notice/status shows the restored snapshot and
+  reason. A broken base is not fixed by restoring the layer — reinstall the
+  matching release APK.
+- **On-device build refuses:** `x5 source status` shows which of
+  java/gradle/rust/sdk are missing; install the optional toolchain or build
+  on a host PC (`scripts/build-release.sh`). Fetch/edit still work.
 - **Check a release build:** from a development machine run
   `scripts/verify-release.sh --tests --device`.

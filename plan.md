@@ -1027,3 +1027,56 @@ Status: **done** on the available arm64 tablet (Lenovo TB330FU, Android 14,
   9. Layout reload rebuilds panes (old pane processes close); theme/config/
   shell reloads keep shells running.
 - Next: Phase 11 snapshots and self-heal.
+
+
+### Phase 11 results (2026-12-31, host + TB330FU)
+
+Status: **done**; shipped in `0.12.0-phase12` (versionCode 12). Report:
+`docs/phase11-report.md`.
+
+- Dedicated self-heal store `files/x5-selfheal` reuses the Phase 7 Rust
+  delta engine via `x5backup --store`; snapshots cover only the editable
+  layer and omit app task state (`X5_HOME` unset in child env). Retention
+  default 5 via `files/x5-selfheal/keep`; `x5backup prune` added.
+- `Snapshots.kt`, `Layer.kt` health checks and defaults repair, boot/reload
+  self-heal in `MainActivity.kt`; clean boot/reload snapshots when changed;
+  boot restores last good or defaults, records heal and shows a notice.
+- `x5 snapshot status|take|list|restore|keep|prune|health`; top-bar `SN`
+  (tap take, long-press status) and `?` guide; status line snapshot summary.
+- First-run onboarding wizard writes theme/layout/aliases and reloads live;
+  `x5 setup [reset|guide]`. Fixed a `FrameLayout.LayoutParams` crash found
+  during device verification.
+- Device verified: manual snapshot + broken theme reload auto-restore,
+  broken JSON boot auto-restore, `SN` tap/long-press, `?` guide, fresh
+  onboarding complete; screenshots `docs/screenshots/phase11-*.png`.
+- Host `scripts/test-snapshots.sh` PASS (delta objects <100 KB for repeat
+  snapshot, restore changed/missing files, prune keep/dry-run, state
+  untouched); wired into `verify-release.sh --tests`.
+
+### Phase 12 results (2026-12-31, host + TB330FU)
+
+Status: **done**; release `0.12.0-phase12` (versionCode 12),
+`arm64-v8a`, minSdk 26, targetSdk 35. Report: `docs/phase12-report.md`.
+
+- On-device source: `SourceTools.kt`, `x5 source
+  status|fetch|edit|build|install|log`, `scripts/on-device-build.sh`
+  (`--check`), `docs/on-device-source.md`. Fresh device verification:
+  build before fetch refused, fetch cloned in ~8 s, status showed
+  `rootfs=ready git=yes java=no gradle=no rust=no sdk=missing`, build
+  refused naming missing optional tools. No JDK/SDK/NDK/Rust bundled.
+- Rootfs trimmed (unused OpenSSL engine/module dirs + unused Alpine keys)
+  and recompressed: asset 3,949,657 → 3,882,746 B; APK 5,535,576 →
+  **5,490,544 B** (5.24 MiB, SHA-256
+  `e639b172bbad630e4326303ba018edeedaeae048ac3a01327292ec00ef7ba08b`).
+  Fresh extraction + `apk add --no-cache git` (22 MiB, 27 packages) verified.
+- Docs/guide site in `docs/` (`index.html`, `style.css`, `.nojekyll`) with
+  features, guide, customization, snapshots/self-heal, commands, download
+  and links; published with GitHub Pages from `main` `/docs`
+  (https://px-void.github.io/X5-workstation/).
+- Fresh-clear measurements: cold start 355/347/360 ms (median 355 ms;
+  first launch with onboarding 1,044 ms); PSS 28,625 kB / RSS 134,888 kB,
+  terminal only; snapshot store 2 snapshots/8.7 KB after setup.
+- `verify-release.sh --tests` PASS; docs and release published.
+- Open: low-end Android 8–11 real-device matrix and battery profiling
+  (no hardware); full on-device SDK/Rust/JDK build not installed/verified
+  (optional flow + host fallback documented).

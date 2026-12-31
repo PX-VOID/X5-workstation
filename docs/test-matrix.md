@@ -317,3 +317,43 @@ versionCode 11), upgraded over Phase 9, plus host `cargo test --workspace`,
 - Not checked / deferred: optional on-device full-source edit + SDK/Rust/JDK
   rebuild/install flow (not implemented; compiled Kotlin/Rust source is
   host-built base); low-end Android 8–11 arm64 devices; battery profiling.
+
+
+## Lenovo TB330FU Phase 11–12 results (2026-12-31)
+
+Tested on release `0.12.0-phase12` (arm64-v8a, Android 14, 8 GB RAM,
+versionCode 12), fresh-cleared install plus host tests.
+
+- Onboarding first launch: wizard visible with theme preview, layout
+  presets, aliases toggle, tips, Guide and Start; selecting Amber + Single +
+  aliases and tapping Start saved layer files, marked setup done and applied
+  live. `x5 setup reset` + relaunch shows wizard again.
+- Top bar `SN` tap takes a snapshot; long-press shows status; `?` opens the
+  quick guide; `x5 guide` opens the same guide.
+- Snapshots: `x5 snapshot status` shows count/latest/size/keep/last-heal;
+  manual `x5 snapshot take before-break`; broken `theme.json` + `x5 layer
+  reload` auto-restored the last good snapshot; invalid JSON + force-stop
+  relaunch boot self-heal restored and rendered normally.
+- Health: base verify, required layer files, config validation and layout
+  JSON checks; base failures not hidden by layer restore.
+- Trimmed rootfs: fresh extraction on device (`busybox 1.36.1`, musl loader
+  present), `apk add --no-cache git` installed 27 packages/22 MiB, git
+  2.45.4 works; `linux -c` commands work.
+- On-device source: `x5 source build` before fetch refused; `x5 source
+  fetch` cloned repo in ~8 s exit 0; `x5 source status` showed
+  `rootfs=ready git=yes java=no gradle=no rust=no sdk=missing`; build then
+  refused naming missing optional tools. Full SDK/Rust on-device build not
+  installed/verified.
+- Host: `cargo test --workspace`, `scripts/test-layer.sh`,
+  `scripts/test-snapshots.sh` (layer-only snapshot, restore changed/missing
+  files, delta objects <100 KB, prune keep/dry-run, app state untouched) all
+  PASS; wired into `scripts/verify-release.sh --tests`.
+- Release: APK 5,490,544 B (5.24 MiB), SHA-256
+  `e639b172bbad630e4326303ba018edeedaeae048ac3a01327292ec00ef7ba08b`;
+  fresh-clear cold start 355/347/360 ms (median 355 ms; first launch with
+  onboarding 1,044 ms); PSS 28,625 kB / RSS 134,888 kB at terminal prompt;
+  snapshot store 2 snapshots/8.7 KB.
+- Docs site: GitHub Pages from `main` `/docs` (index.html/style.css) —
+  https://px-void.github.io/X5-workstation/ .
+- Open: low-end Android 8–11 real-device matrix and battery profiling (no
+  hardware); full on-device SDK/Rust build; debug-key signing.

@@ -11,8 +11,8 @@ android {
         applicationId = "dev.x5.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.10.0-phase10"
+        versionCode = 12
+        versionName = "0.12.0-phase12"
 
         // ARM64 only.
         ndk {

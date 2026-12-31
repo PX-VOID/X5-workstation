@@ -18,7 +18,7 @@ are native Rust programs for Android arm64 (bionic).
 | `jobs`, `fg`, `bg`, `wait` | Background job control |
 | `. FILE`, `source FILE` | Run a script in the current shell |
 | `set`, `shift`, `read`, `:`, `type` | Shell utilities (Phase 2 shell) |
-| `x5 COMMAND` | Control the app (panes, splits, focus, workspaces, layer, layout) over loopback (Phase 3/10) |
+| `x5 COMMAND` | Control the app (panes, splits, focus, workspaces, layer, layout, snapshots, source, setup, guide) over loopback (Phase 3/10/11/12) |
 | `alias [NAME=VALUE ...]` | List/set shell aliases (Phase 10; set in `shell/rc.sh` too) |
 | `unalias NAME ...` / `unalias -a` | Remove alias(es) (Phase 10) |
 | `layer status\|reload\|edit REL\|list\|base\|verify\|help` | Editable layer builtin; `reload` forwards to app and reloads `shell/rc.sh` (Phase 10) |
@@ -46,6 +46,9 @@ from `X5_CTL_TOKEN`; responses print `ok: ...` or `err: ...`.
 | `save` | Save layout now |
 | `layer status\|reload\|base\|verify\|list\|edit REL` | Inspect/reload editable layer or print a layer path; escapes rejected (`base is locked`) |
 | `layout list\|save [NAME]\|load NAME\|reload` | List/save/load layout presets or reload live `layer/layout.json` |
+| `snapshot status\|take [LABEL]\|list\|restore [latest\|ID]\|keep N\|prune [--keep N]\|health` | Layer snapshot store, manual restore, retention/prune, health check (Phase 11) |
+| `source status\|fetch\|edit\|build\|install\|log` | Optional on-device source fetch/edit/build/install (Phase 12) |
+| `setup [reset\|guide]`, `guide` | Open first-run setup wizard, reset done flag, or show quick guide (Phase 11/12) |
 | `help` | List commands |
 
 ## Core file and text commands (Phase 2)
@@ -170,3 +173,20 @@ Layer path: `files/linux-home/.x5/layer` host (guest `/root/.x5/layer`,
 PATH and overriding tools). Base lock manifest: `files/x5-base.lock.json`
 (APK + native libs SHA-256, 11 entries). See `docs/user-help.md` section 9
 for edit-and-reload examples.
+
+
+## Snapshots, setup and on-device source (Phase 11/12)
+
+- Self-heal store: `files/x5-selfheal` (layer-only; default keep 5).
+  `x5 snapshot status|take [label]|list|restore latest|<id>|keep N|prune|health`.
+  Clean boot/reload snapshots when changed; broken layer at boot/reload is
+  restored from the last good snapshot or defaults.
+- First-run wizard: `x5 setup`; clear done flag with `x5 setup reset`;
+  quick guide with `x5 guide` or top-bar `?`. Top-bar `SN` takes a snapshot
+  (long-press shows status); `?` opens the guide.
+- Optional on-device source: `x5 source status|fetch|edit|build|install|log`.
+  Fetch/edit use Alpine git; build needs optional JDK/Android SDK/NDK/Rust
+  (not bundled) and otherwise refuses with the missing tool list. See
+  `docs/on-device-source.md`.
+- `x5backup prune [--keep N] [--dry-run]` removes old manifests and
+  unreferenced chunks in any store (including `--store files/x5-selfheal`).

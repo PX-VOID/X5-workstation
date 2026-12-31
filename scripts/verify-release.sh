@@ -99,6 +99,9 @@ if [ "$RUN_TESTS" = 1 ]; then
     echo "--- host layer integration tests ---"
     "$X5_ROOT/scripts/test-layer.sh"
     ok "layer host tests passed"
+    echo "--- host snapshot integration tests ---"
+    "$X5_ROOT/scripts/test-snapshots.sh"
+    ok "snapshot host tests passed"
 fi
 
 if [ "$RUN_DEVICE" = 1 ]; then

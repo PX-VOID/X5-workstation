@@ -8,7 +8,7 @@
 
 ## 🎯 **X5: A lightweight Linux-style dev environment for Android 8.0+ devices**
 
-**X5 transforms restricted Android devices into a full local development environment** — featuring a terminal, tiling window manager, browser, two file managers, local versioned backup and git device sync, an on-demand proot Alpine tools runtime (`git`, `nano`, Python), and an optional on-demand AI harness/agent manager with resumable tasks and RSS/CPU limits (OpenCode, Freebuff, Luna-ready), all packaged in a single ~5.28 MB optimized release APK. Built with Kotlin and Rust, arm64-v8a only, minSdk 26.
+**X5 transforms restricted Android devices into a full local development environment** — featuring a terminal, tiling window manager, browser, two file managers, local versioned backup and git device sync, an on-demand proot Alpine tools runtime (`git`, `nano`, Python), and an optional on-demand AI harness/agent manager with resumable tasks and RSS/CPU limits (OpenCode, Freebuff, Luna-ready), snapshots with self-heal, first-run setup and an editable layer, all packaged in a single ~5.24 MiB optimized release APK. Built with Kotlin and Rust, arm64-v8a only, minSdk 26.
 
 **Keywords:** Android development, Linux terminal, tiling window manager, Android app, Rust, Kotlin, arm64, dev environment, mobile development, partial OS, lightweight APK, no-root development, Android shell, file manager, WebView browser, GitHub repository, open source
 
@@ -19,7 +19,7 @@
 [![arm64-v8a](https://img.shields.io/badge/ABI-arm64--v8a-blue)](#requirements)
 [![Kotlin 2.1](https://img.shields.io/badge/Kotlin-2.1-7F52FF?logo=kotlin&logoColor=white)](#architecture)
 [![Rust](https://img.shields.io/badge/Rust-native-000000?logo=rust&logoColor=white)](#architecture)
-[![Phase 10](https://img.shields.io/badge/status-phase%2010%20%C2%B7%20editable%20layer-brightgreen)](#status)
+[![Phase 12](https://img.shields.io/badge/status-phase%2012%20%C2%B7%20final%20release-brightgreen)](#status)
 [![Release](https://img.shields.io/github/v/release/PX-VOID/X5-workstation?label=release&color=2ea043)](https://github.com/PX-VOID/X5-workstation/releases/latest)
 
 </div>
@@ -61,8 +61,20 @@ workspace:
   `linux-home/.x5/layer`; reload live (`LY` button, `x5 layer reload`,
   `layer reload`) without closing the app. The compiled APK base stays
   read-only and its manifest is hash-verified.
+- **Snapshots and self-heal.** Clean boot/reloads snapshot the editable
+  layer into a tiny delta store (`SN` button or `x5 snapshot`). If an edit
+  breaks X5, boot or reload detects it and restores the last good snapshot
+  automatically, or repairs defaults. Keep 5 by default; prune on demand.
+- **Pretty first-run setup and guide.** First launch shows a short wizard
+  to pick a theme (with terminal preview), layout preset and optional
+  aliases, then starts ready to use. `?` or `x5 guide` opens the quick
+  guide; `x5 setup` reopens the wizard.
+- **On-device source (optional).** `x5 source fetch` clones the repo into
+  X5 with Alpine git, `x5 source edit` opens it in a terminal, and
+  `x5 source build`/`install` build and copy an APK when an optional
+  external toolchain is installed. No heavy SDK/JDK/Rust is bundled.
 - **Small on purpose.** No AndroidX, no third-party app dependencies, arm64
-  only, `minSdk 26`.
+  only, `minSdk 26`. Docs and guide are also on the GitHub Pages site.
 
 ## Status
 
@@ -78,8 +90,8 @@ workspace:
 | 8 | AI harness and agent optimizations | ✅ Done · `0.8.0-phase8` (release) |
 | 9 | Performance and testing | ✅ Done on TB330FU (T5) · `0.9.0-phase9`; low-end Android 8+ matrix open |
 | 10 | Full in-app customization (editable layer + base lock) | ✅ Done · `0.10.0-phase10` (TB330FU + host tests) |
-| 11 | Snapshots and self-heal | Planned |
-| 12 | Final integration and release | Planned |
+| 11 | Snapshots and self-heal | ✅ Done · `0.12.0-phase12` (TB330FU + host tests) |
+| 12 | Final integration and release | ✅ Done · `0.12.0-phase12`; docs site published; low-end Android 8–11 matrix/battery open |
 
 Each finished phase has a report with device checks, bugs found, and
 measurements in [`docs/`](docs/).
@@ -117,7 +129,7 @@ measurements in [`docs/`](docs/).
 
 | Path | Contents |
 |---|---|
-| `app/` | Kotlin app: tiling layout, panes, terminal view, browser, file manager, control server, editable layer (`Layer.kt`) |
+| `app/` | Kotlin app: tiling layout, panes, terminal view, browser, file manager, control server, editable layer (`Layer.kt`), snapshots/self-heal (`Snapshots.kt`), onboarding (`Onboarding.kt`), source tools (`SourceTools.kt`) |
 | `rust/x5-shell/` | POSIX `sh`-compatible shell (`x5sh`) |
 | `rust/x5-coreutils/` | Core commands (`x5core`) |
 | `rust/x5-fs/` | Shared file operations crate |
@@ -129,7 +141,7 @@ measurements in [`docs/`](docs/).
 | `vendor/` | proot, loader, talloc, libandroid-shmem and licences |
 | `app/src/main/assets/` | Alpine minirootfs tarball |
 | `scripts/` | Toolchain install, Rust cross-build, APK build |
-| `docs/` | Phase reports, research, test matrix, screenshots |
+| `docs/` | Phase reports, research, test matrix, screenshots, docs/guide site (`index.html`) |
 | `PROGRESS.md` | Live checklist |
 | `plan.md` | Execution plan, decisions, phase results |
 
@@ -154,6 +166,14 @@ measurements in [`docs/`](docs/).
 | Forced dark mode on a light-mode device | Release tools runtime |
 |---|---|
 | ![Terminal, browser and file manager dark while Android night mode is off](docs/screenshots/phase6-1-forced-dark-lightmode.png) | ![git and Python versions in the release build](docs/screenshots/phase6-1-release-tools.png) |
+
+| First-run setup wizard | Quick guide + snapshots/self-heal |
+|---|---|
+| ![X5 first-run setup](docs/screenshots/phase11-onboarding.png) | ![X5 self-heal after broken theme reload](docs/screenshots/phase11-selfheal.png) |
+
+| On-device source status | Release source build check |
+|---|---|
+| ![x5 source status on device](docs/screenshots/phase12-source-status.png) | ![x5 source build missing-tool message](docs/screenshots/phase12-source-build.png) |
 
 | Backup snapshots and status | Restore from a snapshot |
 |---|---|
@@ -197,7 +217,7 @@ measurements in [`docs/`](docs/).
 
 Outputs:
 - Debug: `app/build/outputs/apk/debug/app-debug.apk`.
-- Release: `app/build/outputs/apk/release/app-release.apk` (**~5.26 MB**;
+- Release: `app/build/outputs/apk/release/app-release.apk` (**~5.24 MiB / 5.49 MB**;
   includes the 3.95 MB Alpine minirootfs asset; signed with
   `~/.android/debug.keystore` when present for sideloading).
 `build-rust.sh` installs `libx5sh.so`, `libx5core.so`, `libx5fm.so`,
@@ -266,8 +286,9 @@ X5_CORE_BIN="$PWD/rust/target/release/x5core" \
 - `x5 <command>` controls the app from any shell: `term`, `browser [URL]`,
   `files [path]`, `tab`, `back`, `forward`, `reload`, `stop`, `home`,
   `close-tab`, `split`, `focus`, `resize`, `move`, `close`, `workspace`,
-  `save`, `backup`, `help`. `x5 backup ...` and `x5 sync ...` forward to
-  the backup tool.
+  `save`, `layer`, `layout`, `snapshot`, `source`, `setup`, `guide`,
+  `backup`, `help`. `x5 backup ...` and `x5 sync ...` forward to the
+  backup tool.
 
 **Backup and sync**
 
@@ -390,9 +411,31 @@ Android. A hash manifest (`files/x5-base.lock.json`) is checked by
 `x5 layer verify`/`base`; `X5_BASE_LOCKED=1` is exported to shells, layer
 path resolution rejects `..`/symlink escapes, and edits through the layer
 cannot modify the APK or native libraries. The layer covers config/theme/
-layout/scripts/commands; editing compiled Kotlin/Rust source and rebuilding
-on-device is not implemented. See `docs/user-help.md` for the full
-edit-and-reload walkthrough.
+layout/scripts/commands; compiled Kotlin/Rust source can be cloned and
+edited on device with `x5 source fetch`/`x5 source edit`, but a full
+on-device rebuild needs optional tools (JDK/SDK/NDK/Rust) that are not
+bundled. See `docs/user-help.md` and `docs/on-device-source.md`.
+
+**First-run setup and snapshots/self-heal**
+
+- On first launch, choose a theme (Midnight, Amber, Forest, Slate with
+  terminal preview), layout preset (Single, Dev split, Two terms) and
+  optional helpful aliases (`ll`, `gs`, `py`, `snap`), then tap **Start
+  using X5**. `x5 setup` reopens the wizard, `x5 setup reset` clears the
+  done flag, and `?` / `x5 guide` opens the quick guide.
+- `SN` in the top bar takes a manual layer snapshot (long-press shows
+  status). Clean boots and reloads also snapshot when something changed.
+- `x5 snapshot status|take [label]|list|restore latest|<id>|keep N|prune|health`
+  manages the store (`files/x5-selfheal`, default keep 5).
+- If a reload or boot detects a broken base/layer/config/layout, X5
+  restores the last good snapshot automatically (or repairs defaults) and
+  reports the heal. Snapshots cover the editable layer only; user file
+  backups remain in `files/x5-backup`.
+- Optional on-device source: `x5 source status|fetch|edit|build|install|log`.
+  Fetch and edit work with the Alpine `git` runtime; build needs optional
+  JDK/SDK/NDK/Rust tools (see `docs/on-device-source.md`) and refuses with a
+  clear missing-tool message otherwise.
+- Docs/guide website: https://px-void.github.io/X5-workstation/
 
 ## Measurements
 
@@ -408,7 +451,8 @@ On a Lenovo TB330FU (Android 14, arm64, 8 GB RAM):
 | 7 — backup + git sync | **release** | **5.27 MB** | **406 ms** | **~27.4 MB** |
 | 8 — AI harnesses + agents | **release** | **5.26 MB** | **392 ms** | **~26.2 MB** |
 | 9 — line editor, terminal/input fixes | **release** | **5.26 MB** | **421 ms** | **~25.6 MB** |
-| 10 — editable layer + base lock | **release** | **5.28 MB** | **332 ms** | **~27.8 MB** |
+| 10 — editable layer + base lock | **release** | **5.28 MiB** | **332 ms** | **~27.8 MB** |
+| 12 — snapshots/self-heal, onboarding, source, trimmed rootfs | **release** | **5.24 MiB** | **355 ms** (fresh) | **~28.6 MB** |
 
 WebView memory dominates when browser panes are open (a restored 3-pane
 terminal + WebView + file manager layout started in ~704 ms median; Phase 9
@@ -420,10 +464,12 @@ on-demand tools add their own processes (Python ~7 MB PSS; OpenCode
 after a reply; Freebuff `--version` 107 MB, `doctor` 155 MB). On-device
 rootfs is ~70.7 MB with `git nano python3`; installed harnesses add
 OpenCode ~209 MB + config ~14 MB and Freebuff ~134 MB + config ~8 KB
-(~355 MB `/root` total in the tested install). Phase 10 cold start
-(320/332/340 ms, restored 2-pane layout with an edited theme) and PSS
-27,811 kB / RSS 133,908 kB were measured on TB330FU with the same
-freeform window. Numbers and methods per phase are in the reports below.
+(~355 MB `/root` total in the tested install). Phase 12 fresh-clear
+release: cold start 355/347/360 ms (median 355 ms; first launch with
+onboarding 1,044 ms), PSS 28,625 kB / RSS 134,888 kB at a terminal prompt.
+Phase 10 cold start (320/332/340 ms, restored 2-pane layout with an edited
+theme) and PSS 27,811 kB / RSS 133,908 kB were measured on TB330FU with the
+same freeform window. Numbers and methods per phase are in the reports below.
 
 ## Documentation
 
@@ -441,6 +487,10 @@ freeform window. Numbers and methods per phase are in the reports below.
 | [`docs/phase8-report.md`](docs/phase8-report.md) | Optional harness registry/installers, agent tasks, resume, RSS/CPU limits, measurements |
 | [`docs/phase9-report.md`](docs/phase9-report.md) | Performance, terminal/input fixes, release verification, measurements, device matrix |
 | [`docs/phase10-report.md`](docs/phase10-report.md) | Editable layer, base lock, edit/reload flow, device verification, measurements |
+| [`docs/phase11-report.md`](docs/phase11-report.md) | Snapshots, health checks, self-heal, onboarding wizard, host/device verification |
+| [`docs/phase12-report.md`](docs/phase12-report.md) | Final integration, trimmed rootfs, on-device source flow, docs site, release measurements |
+| [`docs/on-device-source.md`](docs/on-device-source.md) | Optional on-device source fetch/edit/build/install flow and limits |
+| [Docs/guide site](https://px-void.github.io/X5-workstation/) | GitHub Pages landing/guide (`docs/index.html`) |
 | [`docs/user-help.md`](docs/user-help.md) | User help: shortcuts, terminal editing, commands, sync, harnesses, customization, troubleshooting |
 | [`docs/test-matrix.md`](docs/test-matrix.md) | Device classes and per-phase checks |
 | [`docs/commands-minimal.md`](docs/commands-minimal.md) | Shell, core command, and `x5` reference |
@@ -459,10 +509,14 @@ freeform window. Numbers and methods per phase are in the reports below.
    Android 8+ device matrix still open.
 5. **Customization** — done in Phase 10: editable theme/terminal/layout/
    browser/file-manager configs, shell rc/aliases and tool scripts, live
-   reload, and an immutable hash-verified APK base. **Self-heal** (Phase 11)
-   — snapshot before changes and boot back to the last good state — is next.
+   reload, and an immutable hash-verified APK base.
+6. **Snapshots, self-heal, onboarding and release** — done in Phases 11–12:
+   delta layer snapshots, boot/reload self-heal, first-run interactive
+   setup and guide, on-device source flow (optional toolchain), trimmed
+   rootfs, docs/guide site and `0.12.0-phase12` release. Low-end Android
+   8–11 hardware matrix and battery profiling remain open.
 
-See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans (Phases 9–12).
+See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans.
 
 ## Known limits
 
@@ -471,8 +525,9 @@ See also the comprehensive [X5 project report](docs/project-report.md) for full 
   terminal typography/scrollback/palette, layout JSON, browser search/
   home/UA, file-manager start path/hidden files, `shell/rc.sh` aliases/env
   and `bin/` scripts. Compiled Kotlin UI or Rust shell/native code is part of
-  the immutable APK base and cannot be edited or rebuilt on-device in this
-  phase (the optional on-device full-source toolchain flow is not built).
+  the immutable APK base; source can be fetched/edited on device with
+  `x5 source`, but a full rebuild needs optional JDK/Android SDK/NDK/Rust
+  tools that are not bundled (host build remains the verified path).
   The base lock manifest lives in app-private storage and is checkable by
   the app-uid shell, while Android enforces the read-only installed APK;
   it is an integrity/tamper check and path guard, not a security boundary
@@ -495,8 +550,8 @@ See also the comprehensive [X5 project report](docs/project-report.md) for full 
   until its binary/manifest is supplied. A legacy Phase 6 OpenCode copy in
   the rootfs can coexist with a harness install; `uninstall` does not delete
   rootfs files.
-- Low-end Android 8+ devices are not tested yet.
-- Backup history has no automatic garbage collection/retention limit yet;
+- Low-end Android 8–11 devices are not tested yet (only TB330FU/Android 14); battery profiling is also open. Self-heal snapshots cover the editable layer only, not user files or the compiled base.
+- Backup history has no automatic GC/retention limit yet (self-heal snapshots default keep 5 with `x5 snapshot prune`);
   non-config git merge conflicts are reported for manual resolution.
   `x5sh` captures per-pane history and seeds it on restore, but arrow-key
   history editing in the shell itself is not implemented yet.
@@ -550,8 +605,8 @@ This repository is part of the **PX-VOID** GitHub profile. After recently renami
 
 | Metric | Value |
 |---|---|
-| APK Size | ~5.26 MB (release build, includes 3.95 MB Alpine rootfs asset) |
-| Cold Start | ~392 ms (median, release build) |
+| APK Size | ~5.24 MiB / 5.49 MB (release `0.12.0-phase12`, includes trimmed rootfs asset) |
+| Cold Start | ~355 ms (median, fresh release build) |
 | Architecture | arm64-v8a only |
 | minSdk | 26 (Android 8.0) |
 | Languages | Kotlin, Rust |
@@ -570,9 +625,10 @@ For best search engine indexing:
 
 ## 📦 Quick Links
 
+- [📖 Docs / Guide Site](https://px-void.github.io/X5-workstation/)
 - [📖 Full Documentation](docs/)
 - [📦 GitHub Releases](https://github.com/PX-VOID/X5-workstation/releases)
-- [📊 Phase Reports](docs/phase1-report.md through docs/phase8-report.md)
+- [📊 Phase Reports](docs/)
 - [📋 Execution Plan](plan.md)
 - [📈 Progress Tracker](PROGRESS.md)
 - [🛠️ Build Instructions](scripts/)
@@ -580,4 +636,4 @@ For best search engine indexing:
 
 ---
 
-*Generated and maintained for optimal search discoverability. Last updated: 2026-12-30*
+*Generated and maintained for optimal search discoverability. Last updated: 2026-12-31*

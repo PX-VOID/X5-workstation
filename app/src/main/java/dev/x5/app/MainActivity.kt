@@ -60,6 +60,7 @@ class MainActivity : Activity() {
     private var restoring = false
     private var resumed = false
     private var pendingChooserPane: BrowserPane? = null
+    private var bootHealNotice: String? = null
 
     private val statusHandler = Handler(Looper.getMainLooper())
     private var noticeUntil = 0L
@@ -118,8 +119,40 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         EditableLayer.ensure(applicationContext)
-        val layerErrors = EditableLayer.reload(applicationContext)
-        if (layerErrors.isNotEmpty()) Log.w("X5", "layer config: ${layerErrors.joinToString("; ")}")
+        var layerErrors = EditableLayer.reload(applicationContext)
+        var health = EditableLayer.healthErrors(applicationContext, layerErrors)
+        val baseBad = health.any { it.startsWith("base ") }
+        if (health.isNotEmpty() && !baseBad) {
+            val reason = health.joinToString("; ")
+            val lastGood = Snapshots.lastGoodId(applicationContext)
+            val hasSnap = lastGood.isNotEmpty() || Snapshots.list(applicationContext).isNotEmpty()
+            var restoredId = ""
+            if (hasSnap) {
+                val which = lastGood.ifEmpty { "latest" }
+                val rr = Snapshots.restore(applicationContext, which)
+                if (rr.startsWith("ok:")) {
+                    restoredId = which
+                    layerErrors = EditableLayer.reload(applicationContext)
+                    health = EditableLayer.healthErrors(applicationContext, layerErrors)
+                }
+            }
+            if (health.isNotEmpty()) {
+                EditableLayer.repairConfigDefaults(applicationContext)
+                layerErrors = EditableLayer.reload(applicationContext)
+                health = EditableLayer.healthErrors(applicationContext, layerErrors)
+                restoredId = "defaults"
+            }
+            if (health.isEmpty()) {
+                Snapshots.recordHeal(applicationContext, reason, restoredId)
+                bootHealNotice = "self-heal: restored $restoredId (${reason.take(80)})"
+            }
+        }
+        if (health.isNotEmpty()) {
+            Log.w("X5", "layer health: ${health.joinToString("; ")}")
+        } else if (!baseBad) {
+            val snap = Snapshots.takeIfChanged(applicationContext, "boot")
+            if (snap.startsWith("err:")) Log.w("X5", "boot snapshot: $snap")
+        }
         forceDarkChrome()
 
         LinuxRuntime.ensureExtractedAsync(applicationContext)
@@ -138,6 +171,12 @@ class MainActivity : Activity() {
         }
         if (!restored) {
             createDefaultWorkspace()
+        }
+        bootHealNotice?.let { showNotice(it) }
+        if (!Onboarding.isDone(this)) {
+            window.decorView.postDelayed({
+                if (!isFinishing && !Onboarding.isDone(this)) Onboarding.showSetup(this)
+            }, 300)
         }
         resumeAgentTasksAsync()
         Log.i(
@@ -203,7 +242,12 @@ class MainActivity : Activity() {
         )
         row.addView(chipsScroll)
 
-        fun addBarButton(label: String, desc: String, action: () -> Unit) {
+        fun addBarButton(
+            label: String,
+            desc: String,
+            onLong: (() -> Unit)? = null,
+            action: () -> Unit
+        ) {
             val tv = TextView(this).apply {
                 text = label
                 contentDescription = desc
@@ -214,6 +258,13 @@ class MainActivity : Activity() {
                 isClickable = true
                 setBackgroundColor(Theme.panel)
                 setOnClickListener { action() }
+                if (onLong != null) {
+                    isLongClickable = true
+                    setOnLongClickListener {
+                        onLong()
+                        true
+                    }
+                }
             }
             barButtons.add(tv)
             row.addView(tv)
@@ -230,6 +281,12 @@ class MainActivity : Activity() {
             val r = reloadLayerInternal()
             showNotice(r.removePrefix("ok: "))
         }
+        addBarButton("SN", "Take snapshot (long-press: status)",
+            onLong = { showNotice(Snapshots.detail(this)) }) {
+            val r = snapshotTakeInternal("manual")
+            showNotice(r.removePrefix("ok: ").removePrefix("err: "))
+        }
+        addBarButton("?", "Quick guide and setup") { Onboarding.showGuide(this) }
         addBarButton(":", "Command launcher") { openLauncher(showIme = true) }
 
         topBarView = topBar
@@ -473,7 +530,8 @@ class MainActivity : Activity() {
         val leaves = Layout.leaves(ws.container.root)
         val focus = ws.container.focusedPane
         val text = "ws ${active + 1}/${workspaces.size}  panes ${leaves.size}  " +
-            "focus ${focus?.displayName() ?: "none"}  ·  ${backupStatusSummary()}  ·  ${agentStatusSummary()}"
+            "focus ${focus?.displayName() ?: "none"}  ·  ${Snapshots.summaryLine(this)}  ·  " +
+            "${backupStatusSummary()}  ·  ${agentStatusSummary()}"
         if (statusText.text.toString() != text) {
             statusText.text = text
         }
@@ -655,6 +713,21 @@ class MainActivity : Activity() {
         statusText.text = msg
         statusHandler.removeCallbacks(statusUpdateRunnable)
         statusHandler.postDelayed(statusUpdateRunnable, 3000)
+    }
+
+    fun onboardingApplied(summary: String): Boolean {
+        val r = reloadLayerInternal()
+        postStatusUpdate()
+        if (r.startsWith("ok:")) {
+            showNotice("setup saved: $summary")
+            return true
+        }
+        showNotice(r.removePrefix("err: ").take(140))
+        return false
+    }
+
+    fun showOnboardingError(msg: String) {
+        showNotice("setup failed: $msg")
     }
 
     // ------------------------- layout operations -------------------------
@@ -997,6 +1070,28 @@ class MainActivity : Activity() {
             }
             "layer" -> execLayerCommand(parts.drop(1))
             "layout" -> execLayoutCommand(parts.drop(1))
+            "snapshot", "snap" -> execSnapshotCommand(parts.drop(1))
+            "source", "src" -> execSourceCommand(parts.drop(1))
+            "setup", "onboard", "onboarding" -> {
+                when (arg(1).lowercase()) {
+                    "reset" -> {
+                        Onboarding.reset(this)
+                        "ok: setup reset (restart X5 or run setup to open wizard)"
+                    }
+                    "guide" -> {
+                        Onboarding.showGuide(this)
+                        "ok: guide opened"
+                    }
+                    else -> {
+                        Onboarding.showSetup(this)
+                        "ok: setup opened"
+                    }
+                }
+            }
+            "guide", "help-me" -> {
+                Onboarding.showGuide(this)
+                "ok: guide opened"
+            }
             "state-dump" -> dumpTaskState()
             "state-restore" -> restoreTaskState()
             "backup" -> {
@@ -1011,7 +1106,7 @@ class MainActivity : Activity() {
                 postStatusUpdate()
                 "ok: ${agentStatusDetail()}"
             }
-            "help" -> "ok: term | browser URL | files [path] | tab [URL] | back|forward|reload|stop|home | close-tab | split dir [term|web|fm] [URL|path] | focus|resize|move dir | close | ws N|new | save | layer [reload|status|base|verify|edit PATH|list] | layout [list|save [NAME]|load NAME|reload] | backup | agent"
+            "help" -> "ok: term | browser URL | files [path] | tab [URL] | back|forward|reload|stop|home | close-tab | split dir [term|web|fm] [URL|path] | focus|resize|move dir | close | ws N|new | save | layer [reload|status|base|verify|edit PATH|list] | layout [list|save [NAME]|load NAME|reload] | snapshot [status|take [label]|list|restore [id|latest]|keep N] | source [status|fetch|edit|build|install|log] | setup | guide | backup | agent"
             else -> "err: unknown command: $cmd"
         }
     }
@@ -1291,10 +1386,8 @@ class MainActivity : Activity() {
         statusText.invalidate()
     }
 
-    private fun reloadLayerInternal(): String {
-        val errors = EditableLayer.reload(applicationContext)
+    private fun applyLayerLayoutAndChrome(): String {
         var layoutNote = "unchanged"
-        var layoutApplied = false
         val lf = EditableLayer.liveLayout(this)
         if (lf.isFile) {
             val raw = try {
@@ -1306,7 +1399,6 @@ class MainActivity : Activity() {
                 val r = applyLayoutRaw(raw, persist = false)
                 if (r.startsWith("ok")) {
                     lastLayerLayoutRaw = raw
-                    layoutApplied = true
                     layoutNote = "applied"
                 } else {
                     layoutNote = r.removePrefix("err: ")
@@ -1314,11 +1406,137 @@ class MainActivity : Activity() {
             }
         }
         applyThemeToChrome()
-        val errText = if (errors.isEmpty()) "config=ok" else
-            "errors=${errors.size} (${errors.joinToString("; ")})"
-        val r = EditableLayer.revision
-        val layoutDesc = if (layoutApplied) "layout=applied" else "layout=$layoutNote"
-        return "ok: layer r$r $errText $layoutDesc (theme, terminal, browser, files, shell rc)"
+        return layoutNote
+    }
+
+    private fun snapshotHealthErrors(): List<String> {
+        val errors = EditableLayer.reload(applicationContext)
+        return EditableLayer.healthErrors(applicationContext, errors)
+    }
+
+    private fun snapshotTakeInternal(label: String): String {
+        val health = snapshotHealthErrors()
+        if (health.isNotEmpty()) {
+            return "err: layer unhealthy: ${health.joinToString("; ")}"
+        }
+        return Snapshots.take(this, label)
+    }
+
+    private fun reloadLayerInternal(): String {
+        val errors = EditableLayer.reload(applicationContext)
+        val health = EditableLayer.healthErrors(applicationContext, errors)
+        val baseHealth = health.filter { it.startsWith("base ") }
+        val layerHealth = health.filterNot { it.startsWith("base ") }
+        if (layerHealth.isEmpty()) {
+            val layoutNote = applyLayerLayoutAndChrome()
+            if (baseHealth.isNotEmpty()) {
+                postStatusUpdate()
+                return "ok: layer applied (layout=$layoutNote); warning: ${baseHealth.joinToString("; ")}"
+            }
+            val snap = Snapshots.takeIfChanged(applicationContext, "reload")
+            val snapDesc = when {
+                snap == "unchanged" -> "snapshot=unchanged"
+                snap.startsWith("ok:") -> "snapshot=saved"
+                else -> snap
+            }
+            postStatusUpdate()
+            return "ok: layer r${EditableLayer.revision} config=ok layout=$layoutNote $snapDesc " +
+                "(theme, terminal, browser, files, shell rc)"
+        }
+        val reason = layerHealth.joinToString("; ")
+        val lastGood = Snapshots.lastGoodId(applicationContext)
+        val hasSnap = lastGood.isNotEmpty() || Snapshots.list(applicationContext).isNotEmpty()
+        var restored = "defaults"
+        var restoredOk = false
+        if (hasSnap) {
+            val which = lastGood.ifEmpty { "latest" }
+            val rr = Snapshots.restore(applicationContext, which)
+            if (rr.startsWith("ok:")) {
+                restored = which
+                restoredOk = true
+            }
+        }
+        val errors2 = EditableLayer.reload(applicationContext)
+        var health2 = EditableLayer.healthErrors(applicationContext, errors2)
+        if (health2.isNotEmpty()) {
+            EditableLayer.repairConfigDefaults(applicationContext)
+            val errors3 = EditableLayer.reload(applicationContext)
+            health2 = EditableLayer.healthErrors(applicationContext, errors3)
+            restored = "defaults"
+            restoredOk = true
+        }
+        val layoutNote = applyLayerLayoutAndChrome()
+        if (health2.isEmpty() && restoredOk) {
+            Snapshots.recordHeal(applicationContext, reason, restored)
+            Snapshots.takeIfChanged(applicationContext, "healed")
+            postStatusUpdate()
+            return "ok: layer reload failed ($reason); self-heal restored ${restored.take(18)}; " +
+                "layer r${EditableLayer.revision} layout=$layoutNote"
+        }
+        return "err: layer reload failed ($reason); self-heal failed (${health2.joinToString("; ")})"
+    }
+
+    private fun execSourceCommand(args: List<String>): String {
+        val sub = args.firstOrNull()?.lowercase().orEmpty()
+        return when (sub) {
+            "", "status" -> "ok: ${SourceTools.status(this)}"
+            "fetch", "pull", "clone", "update" -> SourceTools.fetch(this)
+            "edit", "open" -> {
+                val src = SourceTools.sourceDir(this)
+                if (!src.isDirectory) {
+                    "err: no source yet at ${src.absolutePath}; run: x5 source fetch"
+                } else {
+                    openInTerminal(src.absolutePath)
+                    "ok: opened terminal at ${src.absolutePath} (edit with nano/vim)"
+                }
+            }
+            "build" -> SourceTools.build(this)
+            "install" -> SourceTools.install(this)
+            "log", "logs" -> SourceTools.logTail(this, args.getOrNull(1)?.toIntOrNull() ?: 8)
+            else -> SourceTools.usage()
+        }
+    }
+
+    private fun execSnapshotCommand(args: List<String>): String {
+        val sub = args.firstOrNull()?.lowercase().orEmpty()
+        val rest = args.drop(1)
+        return when (sub) {
+            "", "status" -> "ok: ${Snapshots.detail(this)}"
+            "take", "save", "new" -> {
+                val r = snapshotTakeInternal(rest.joinToString(" ").ifBlank { "manual" })
+                postStatusUpdate()
+                r
+            }
+            "list", "ls" -> "ok: ${Snapshots.listLine(this)}"
+            "restore", "rollback" -> {
+                val target = rest.firstOrNull()?.trim().orEmpty().ifBlank { "latest" }
+                val rr = Snapshots.restore(this, target)
+                if (!rr.startsWith("ok:")) return rr
+                val errors = EditableLayer.reload(applicationContext)
+                val layoutNote = applyLayerLayoutAndChrome()
+                val health = EditableLayer.healthErrors(applicationContext, errors)
+                postStatusUpdate()
+                if (health.isNotEmpty()) {
+                    "err: restored but layer unhealthy: ${health.joinToString("; ")}"
+                } else {
+                    "ok: restored ${target.take(18)}; layer r${EditableLayer.revision} layout=$layoutNote"
+                }
+            }
+            "keep" -> {
+                val n = rest.firstOrNull()?.toIntOrNull()
+                    ?: return "err: snapshot keep N (1..50)"
+                Snapshots.setKeep(this, n)
+            }
+            "prune" -> {
+                Snapshots.prune(this)
+                "ok: pruned snapshots (keep=${Snapshots.keepCount(this)})"
+            }
+            "health", "verify" -> {
+                val h = snapshotHealthErrors()
+                if (h.isEmpty()) "ok: health=ok (base, layer, config, layout)" else "err: ${h.joinToString("; ")}"
+            }
+            else -> "err: snapshot [status|take [label]|list|restore [id|latest]|keep N|health]"
+        }
     }
 
     private fun execLayerCommand(args: List<String>): String {

@@ -1082,6 +1082,106 @@ fn cmd_status(store: &Path) -> Result<i32, String> {
     Ok(0)
 }
 
+fn cmd_prune(store: &Path, args: &[String]) -> Result<i32, String> {
+    store_dirs(store);
+    let mut keep: usize = 5;
+    let mut dry = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--keep" | "-k" => {
+                i += 1;
+                keep = args
+                    .get(i)
+                    .and_then(|s| s.parse().ok())
+                    .ok_or_else(|| "usage: x5backup prune [--keep N] [--dry-run]".to_string())?;
+            }
+            "--dry-run" => dry = true,
+            other => {
+                return Err(format!(
+                    "unknown prune option: {} (usage: x5backup prune [--keep N] [--dry-run])",
+                    other
+                ))
+            }
+        }
+        i += 1;
+    }
+    let ids = list_snapshot_ids(store);
+    if ids.len() <= keep {
+        println!(
+            "ok: prune kept {} snapshot(s) (limit {})",
+            ids.len(),
+            keep
+        );
+        return Ok(0);
+    }
+    let remove_count = ids.len() - keep;
+    let removed_ids: Vec<String> = ids[..remove_count].to_vec();
+    let remaining: Vec<String> = ids[remove_count..].to_vec();
+    if dry {
+        println!(
+            "ok: prune dry-run would remove {} snapshot(s), keep {} (latest {})",
+            remove_count,
+            remaining.len(),
+            remaining.last().cloned().unwrap_or_default()
+        );
+        return Ok(0);
+    }
+    let mut referenced: BTreeSet<String> = BTreeSet::new();
+    for id in &remaining {
+        if let Ok(m) = load_manifest(store, id) {
+            for e in &m.entries {
+                for h in &e.chunks {
+                    referenced.insert(h.clone());
+                }
+            }
+        }
+    }
+    for id in &removed_ids {
+        let _ = fs::remove_file(manifest_path(store, id));
+    }
+    let mut removed_objects = 0u64;
+    let mut removed_bytes = 0u64;
+    let objects = store.join("objects");
+    if let Ok(rd) = fs::read_dir(&objects) {
+        for ent in rd.flatten() {
+            let dir = ent.path();
+            if !dir.is_dir() {
+                continue;
+            }
+            if let Ok(sub) = fs::read_dir(&dir) {
+                for obj in sub.flatten() {
+                    let p = obj.path();
+                    let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                    if p.is_file() && !referenced.contains(name) {
+                        if let Ok(meta) = p.metadata() {
+                            removed_bytes = removed_bytes.saturating_add(meta.len());
+                        }
+                        if fs::remove_file(&p).is_ok() {
+                            removed_objects += 1;
+                        }
+                    }
+                }
+            }
+            let _ = fs::remove_dir(&dir);
+        }
+    }
+    if let Some(latest) = remaining.last() {
+        let _ = atomic_write(&store.join("refs/latest"), latest.as_bytes());
+    }
+    write_status(store, None)?;
+    control::notify_refresh();
+    println!(
+        "ok: pruned {} snapshot(s), removed {} unused object(s) ({}) · kept {} (latest {})",
+        removed_ids.len(),
+        removed_objects,
+        human_bytes(removed_bytes),
+        remaining.len(),
+        remaining.last().cloned().unwrap_or_default()
+    );
+    Ok(0)
+}
+
 fn cmd_list(store: &Path) -> Result<i32, String> {
     let ids = list_snapshot_ids(store);
     if ids.is_empty() {
@@ -1429,6 +1529,7 @@ fn usage() {
            paths                      list selected paths\n\
            snapshot [label]           capture selected files + workspace/task state\n\
            list                       list snapshots\n\
+           prune [--keep N] [--dry-run]  keep newest N snapshots and delete unused chunks\n\
            restore <id|latest> [--no-state]  restore files and app task state\n\
            status                     store, selection and sync status\n\
            remote set <url> [branch]  configure git remote (user-chosen URL/path)\n\
@@ -1533,6 +1634,7 @@ fn main() {
         }
         "snapshot" | "snap" => snapshot(&store, rest),
         "list" | "ls" => cmd_list(&store),
+        "prune" => cmd_prune(&store, rest),
         "restore" => restore(&store, rest),
         "status" | "st" => cmd_status(&store),
         "remote" => {

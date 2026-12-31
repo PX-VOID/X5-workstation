@@ -234,6 +234,7 @@ object EditableLayer {
         seedIfMissing(File(layer, "terminal.json"), DEFAULT_TERMINAL)
         seedIfMissing(File(layer, "browser.json"), DEFAULT_BROWSER)
         seedIfMissing(File(layer, "files.json"), DEFAULT_FILES)
+        seedIfMissing(File(layer, "layout.json"), PRESET_SINGLE)
         seedIfMissing(File(layer, "shell/rc.sh"), DEFAULT_RC)
         seedIfMissing(File(layer, "shell/guest-rc.sh"), DEFAULT_GUEST_RC)
         seedIfMissing(File(layer, "bin/x5-example"), DEFAULT_EXAMPLE_BIN, executable = true)
@@ -256,6 +257,85 @@ object EditableLayer {
         } catch (_: Exception) {
         }
         return errors
+    }
+
+    private val REQUIRED_LAYER_FILES = listOf(
+        "README.md", "theme.json", "terminal.json", "browser.json",
+        "files.json", "layout.json", "shell/rc.sh", "shell/guest-rc.sh",
+        "layouts/single.json", "layouts/dev.json"
+    )
+
+    /** Validate boot health: base lock, required layer files, config errors. */
+    fun healthErrors(ctx: Context, configErrors: List<String>): List<String> {
+        val app = ctx.applicationContext
+        val out = ArrayList<String>()
+        if (!verifyBase(app).startsWith("base: locked and verified")) {
+            out.add("base lock failed")
+        }
+        val d = dir(app)
+        for (rel in REQUIRED_LAYER_FILES) {
+            val f = File(d, rel)
+            if (!f.isFile) out.add("missing $rel")
+        }
+        out.addAll(configErrors)
+        try {
+            val o = JSONObject(File(d, "layout.json").readText())
+            val arr = o.optJSONArray("workspaces")
+            if (arr == null || arr.length() == 0) {
+                out.add("layout.json: need workspaces[]")
+            } else {
+                fun checkNode(o: JSONObject): String? {
+                    if (o.optString("type", "pane") == "split") {
+                        val a = o.optJSONObject("first") ?: return "split missing first"
+                        val b = o.optJSONObject("second") ?: return "split missing second"
+                        checkNode(a)?.let { return it }
+                        checkNode(b)?.let { return it }
+                    }
+                    return null
+                }
+                for (i in 0 until arr.length()) {
+                    val w = arr.optJSONObject(i)
+                    val root = w?.optJSONObject("root")
+                    if (w == null || root == null) {
+                        out.add("layout.json: workspace $i missing root")
+                        break
+                    }
+                    val bad = checkNode(root)
+                    if (bad != null) {
+                        out.add("layout.json: $bad")
+                        break
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            out.add("layout.json: ${e.message ?: "invalid JSON"}")
+        }
+        return out
+    }
+
+    /** Last-resort repair when no good snapshot exists: rewrite config defaults. */
+    fun repairConfigDefaults(ctx: Context) {
+        val app = ctx.applicationContext
+        val layer = dir(app)
+        for (d in listOf(layer, File(layer, "shell"), binDir(app), layoutsDir(app))) d.mkdirs()
+        for ((name, content, exe) in listOf(
+            Triple(README_NAME, DEFAULT_README, false),
+            Triple("theme.json", DEFAULT_THEME, false),
+            Triple("terminal.json", DEFAULT_TERMINAL, false),
+            Triple("browser.json", DEFAULT_BROWSER, false),
+            Triple("files.json", DEFAULT_FILES, false),
+            Triple("layout.json", PRESET_SINGLE, false),
+            Triple("shell/rc.sh", DEFAULT_RC, false),
+            Triple("shell/guest-rc.sh", DEFAULT_GUEST_RC, false),
+            Triple("layouts/single.json", PRESET_SINGLE, false),
+            Triple("layouts/dev.json", PRESET_DEV, false),
+            Triple("bin/x5-example", DEFAULT_EXAMPLE_BIN, true)
+        )) {
+            val f = File(layer, name)
+            f.parentFile?.mkdirs()
+            f.writeText(content)
+            if (exe) f.setExecutable(true, false)
+        }
     }
 
     /** Resolve a path inside the editable layer; null if it escapes the layer. */
