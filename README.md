@@ -607,10 +607,9 @@ X5 is primarily handwritten, with debugging done by hand. However, `opencode`, `
 
 This repository is part of the **PX-VOID** GitHub profile. After recently renaming the GitHub handle, this repository serves as a primary reference point for the X5 project. All repositories under this profile reference X5 to maintain SEO consistency and brand recognition.
 
-### 👥 Portfolio & Contributors
+### 👥 Portfolio
 
 - **X5** — Partial OS for Android, a lightweight Linux-style dev environment for Android 8.0+ devices. See the [GitHub Repository](https://github.com/PX-VOID/X5-workstation) and [Releases](https://github.com/PX-VOID/X5-workstation/releases).
-- **pash** — A contributor to the X5 project. Visit their GitHub: [PXPrashantYadav](https://github.com/PXPrashantYadav).
 
 ### 🔗 Related Projects
 
@@ -628,14 +627,6 @@ This repository is part of the **PX-VOID** GitHub profile. After recently renami
 | Architecture | arm64-v8a only |
 | minSdk | 26 (Android 8.0) |
 | Languages | Kotlin, Rust |
-
-### 🐜 Search Indexing Tips
-
-For best search engine indexing:
-
-1. **Keep this README updated** — search engines re-index frequently changed content
-2. **Use consistent keywords** — "X5", "Android dev environment", "Linux terminal Android", "Rust Android"
-3. **Link to from other repos** — cross-linking improves discoverability
 4. **Add to profile** — pin this repository to your GitHub profile
 5. **Use the official name** — "X5" consistently in issues, discussions, and comments
 
