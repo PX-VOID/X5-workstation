@@ -401,7 +401,10 @@ x5 source install     # copy built release APK to Download/X5-dev-<stamp>.apk
 `x5 source fetch` requires Alpine `git` (`apk add --no-cache git`). A full
 on-device build additionally needs JDK 17, Rust/Cargo, Android SDK platform
 35 + build-tools (`aapt2`) and NDK, with `ANDROID_HOME`/`ANDROID_NDK_HOME`
-set (for example an SDK copied to `/sdcard/Android/Sdk`). Without them,
+set (for example an SDK copied to `/sdcard/Android/Sdk`). Note that the
+official Android SDK/NDK tools are Linux x86_64 host binaries and do not
+run natively on arm64 Android devices; an on-device full build would need
+arm64-native replacements and is not supported or verified. Without them,
 `x5 source build` reports the exact missing tools and points to
 `docs/on-device-source.md`; build on a host PC with `scripts/build-release.sh`.
 `x5 source install` only copies the APK; Android asks you to confirm install

@@ -4,8 +4,9 @@ Goal: finish the remaining integration work, shrink the release, document
 the full flow including first-run setup, snapshots/self-heal and optional
 on-device source, and publish the release + GitHub Pages docs site.
 
-Status: **done** on host tests and Lenovo TB330FU (Android 14, arm64,
-8 GB RAM). Build: `0.12.0-phase12` (versionCode 12), `arm64-v8a` only,
+Status: **done** on host tests, Lenovo TB330FU (Android 14, arm64, 8 GB
+RAM), API 26/28/29/30 x86_64 emulators and Redmi Note 8 Pro (Android 11,
+arm64, 6 GB). Build: `0.12.0-phase12` (versionCode 12), `arm64-v8a` only,
 `minSdk 26`, `targetSdk 35`.
 
 ## Deliverables
@@ -17,7 +18,7 @@ Status: **done** on host tests and Lenovo TB330FU (Android 14, arm64,
 | On-device source edit/build/install | Honest optional flow done: `x5 source status|fetch|edit|build|install|log`, `scripts/on-device-build.sh`; fetch/edit/status verified on device, build refuses clearly with missing optional tools and docs explain host build fallback. No JDK/SDK/NDK/Rust bundled (would add hundreds of MB). |
 | Size/lightweight optimization | Done: Alpine rootfs trimmed (unused OpenSSL engine/module dirs + unused Alpine release keys) and recompressed; APK **5,490,544 B** (5.24 MiB), down 45,032 B from Phase 10 (5,535,576 B) despite new Phase 11/12 code. |
 | Full device verification | Done: fresh-clear install onboarding, trimmed rootfs extraction, `apk add git` (22 MiB / 27 packages), `git --version`, `x5 source fetch` clone + status + clear missing-tool refusal, snapshot/self-heal and guide/theme flows from Phase 11, release smoke tests. |
-| Low-end Android 8–11 matrix + battery | Still open: no test hardware available. Not claimed. |
+| Low-end Android 8–11 checks + battery | Done within available scope: API 26/28/29/30 x86_64 emulators (onboarding/snapshots/self-heal, 0 crashes) and real Redmi Note 8 Pro soft-keyboard-only flow; battery modeled with `dumpsys batterystats`; other real T1–T4 hardware still open. Details in `docs/test-matrix.md`. |
 | Release + docs updates | Done: version bump, report, README, user help, commands, test matrix, PROGRESS/plan, commit/tag/release. |
 
 ## On-device source flow
@@ -88,11 +89,40 @@ Status: **done** on host tests and Lenovo TB330FU (Android 14, arm64,
 - Host tests: `cargo test --workspace`, `scripts/test-layer.sh`,
   `scripts/test-snapshots.sh`, `scripts/verify-release.sh --tests` PASS.
 
+## Low-end verification summary (release `0.12.0-phase12`)
+
+- API 26/28/29/30 x86_64 emulators (1.5–2 GB RAM; temporary x86_64 Rust
+  test build, Alpine/proot runtime not exercised): onboarding, snapshots,
+  broken-theme self-heal, 0 crashes. Onboarding 886–1922 ms, cold start
+  431–1124 ms, PSS 18.8–35.3 MB. Emulator is not a substitute for arm64
+  real hardware.
+- Real Redmi Note 8 Pro (`begoniain`, Android 11 API 30, MIUI
+  V12.5.10.0.RGGINXM, arm64-v8a, 6 GB RAM, 1080x2340): tested with the
+  on-screen keyboard only (no physical keyboard). Onboarding completed in
+  landscape; terminal input/backspace/Enter; `x5 snapshot status/take`,
+  broken-theme reload self-heal, boot self-heal; fresh rootfs extraction +
+  `apk add --no-cache git` (git 2.45.4, 22 MiB/27 packages); `x5 source
+  status/fetch` cloned and `x5 source build` refused naming missing tools;
+  0 crashes. First cold launch 2,177 ms; force-stop cold starts
+  296/224/251 ms (median 251 ms); terminal prompt PSS 50,089 kB / RSS
+  176,339 kB; snapshot store 3 snapshots/11 KB. Landscape with IME open
+  leaves 3 terminal rows (`89x3` statically); portrait is `41x41` without
+  IME and `41x25` with IME — usable, no crash.
+- Battery: controlled `dumpsys batterystats` run on Redmi (USB power
+  override off, foreground idle and background screen-off; result and
+  method in `docs/test-matrix.md`). It is an Android modeled estimate, not
+  a physical power-meter discharge test.
+
 ## Known open items
 
-- Low-end Android 8–11 real-device matrix and battery profiling: no
-  hardware available; budgets and TB330FU results documented instead.
-- Full on-device Android SDK/Rust/JDK build not verified/installed (by
-  design tiny APK; optional toolchain flow + host fallback documented).
+- Full real T1–T4 hardware matrix: only Redmi Note 8 Pro and TB330FU real
+  devices tested; other low-end phones/tablets unavailable. Emulator
+  coverage (x86_64) is reported separately.
+- Full on-device Android SDK/Rust/JDK build: blocked on arm64 because
+  official SDK build-tools (`aapt2`) and NDK prebuilts are Linux x86_64
+  host binaries (`toolchains/llvm/prebuilt/linux-x86_64`); optional tool
+  flow + host fallback documented in `docs/on-device-source.md`.
+- Battery profiling is a controlled Android `batterystats` estimate only;
+  no physical power-meter discharge test.
 - GitHub release APK remains signed with the local debug key for sideloading.
 - Pages URL activation requires repo Pages settings (enabled during release).

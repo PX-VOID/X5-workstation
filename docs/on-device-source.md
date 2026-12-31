@@ -31,6 +31,15 @@ any are missing:
 - Android SDK platform 35 + build-tools (`aapt2`) at `ANDROID_HOME`
 - Android NDK under `ANDROID_HOME/ndk` (or `ANDROID_NDK_HOME`)
 
+**Important arm64 limitation:** the official Android SDK build-tools and
+NDK ship Linux **x86_64** host binaries (`aapt2`, `adb`, and the NDK
+`toolchains/llvm/prebuilt/linux-x86_64` directory). They cannot run
+natively on an arm64 Android phone/tablet. A full on-device build therefore
+needs arm64-native replacements (or translation); the common, verified
+path is still building on a host PC. `x5 source fetch`/`edit`/`status` and
+the clear missing-tool refusal are verified on device; a complete on-device
+SDK/Rust/JDK build is not supported or verified on this release.
+
 Inside X5's Alpine runtime, some tools are available from Alpine packages:
 
 ```sh
@@ -58,10 +67,13 @@ request package-install permission).
 
 ## Limits and fallback
 
-- Full on-device build is **not required** for using X5 and was not verified
-  with a complete SDK/NDK/JDK/Rust toolchain on this release device (Lenovo
-  TB330FU). The status/check and missing-tool fallback paths were verified on
-  device (`x5 source status`, `x5 source build` before fetching).
+- Full on-device build is **not required** for using X5 and is not
+  supported/verified on the release devices (Lenovo TB330FU and Redmi Note
+  8 Pro). The official Android SDK/NDK tools are x86_64 host binaries and
+  will not run natively on arm64 hardware. Fetch, edit, status and the
+  missing-tool refusal were verified on device (`x5 source status`, `x5
+  source fetch`, `x5 source build`); `scripts/on-device-build.sh --check`
+  passes on the host toolchain.
 - Low-RAM/low-storage devices may not fit a full SDK/NDK; use a host PC or
   keep building via the normal host flow:
 

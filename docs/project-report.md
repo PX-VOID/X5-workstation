@@ -3,7 +3,7 @@
 Date: 2026-12-31
 Repository: https://github.com/PX-VOID/X5-workstation
 Latest public release: `v0.12.0-phase12` (versionCode 12, versionName `0.12.0-phase12`)
-Current working tree: Phases 11–12 done on TB330FU + host tests; docs site published; low-end Android 8–11 matrix/battery open
+Current working tree: Phases 11–12 done on TB330FU + API 26/28/29/30 emulators + Redmi Note 8 Pro + host tests; docs site published; other real low-end hardware open
 
 This is the comprehensive reference report for X5: what the project is, how
 it works, why the main pieces were built the way they are, how the work was
@@ -109,9 +109,12 @@ Current working feature set (published release `0.8.0-phase8`):
 License: Apache-2.0 for the project, with separate licences for the vendored
 proot/talloc/libandroid-shmem binaries and Alpine packages.
 
-What is *not* done yet: Phases 9–12 (low-end device testing/hardening,
-editable customization layer, snapshots/self-heal, final release). Low-end
-Android 8+ hardware has not yet been tested on a real device.
+What is *not* done yet: full real T1–T4 low-end hardware matrix beyond the
+Redmi Note 8 Pro (emulator coverage API 26/28/29/30 and TB330FU are done);
+physical power-meter battery measurement; a full on-device Android
+SDK/Rust/JDK build (blocked by x86_64-only official SDK/NDK host tools);
+private release signing. Editable layer, snapshots/self-heal, onboarding,
+docs site and `0.12.0-phase12` release are done.
 
 ---
 
@@ -1290,8 +1293,12 @@ The Phase 8 increase over Phase 7 is essentially `libx5agent.so`
   status only while the UI is active. Harness binaries and configs live in
   `linux-home` and are excluded from the Alpine rootfs asset.
 - Performance work should preserve terminal-only lightness and explicitly
-  measure WebView-heavy layouts and low-end device behavior; low-end device
-  tests are still required.
+  measure WebView-heavy layouts and low-end device behavior. Low-end results
+  (2026-12-31, release `0.12.0-phase12`): API 26/28/29/30 emulators PSS
+  18.8–35.3 MB, cold start 431–1124 ms, onboarding 886–1922 ms; real Redmi
+  Note 8 Pro PSS 50,089 kB / RSS 176,339 kB, cold start median 251 ms
+  (296/224/251), first fresh launch 2,177 ms; 0 crashes on all. Details in
+  `docs/test-matrix.md`.
 
 ---
 
@@ -1370,7 +1377,10 @@ The Phase 8 increase over Phase 7 is essentially `libx5agent.so`
 
 **Storage/runtime:**
 
-- Low-end Android 8+ arm64 devices untested; WebView compatibility risk.
+- Full real low-end matrix open: Redmi Note 8 Pro (Android 11 arm64, 6 GB)
+  and API 26/28/29/30 x86_64 emulators tested; other real T1–T4 devices and
+  physical battery measurement are not. WebView compatibility risk remains
+  on old WebView versions.
 - Proot depends on ptrace/W^X loader behavior that future Android policy
   could change.
 - Guest hardlinks emulated via `.l2s`, not real links; fake uid 0 only in
@@ -1834,11 +1844,10 @@ From `docs/test-matrix.md`:
 - T3: Android 10 (API 29), 2–3 GB, scoped storage/exec rules.
 - T4: Android 11 (API 30), 3 GB, baseline emulator.
 - T5: Android 12–15 (API 31–35), 3–4+ GB, newest restrictions.
-- At least one device per class/vendor where possible; current real hardware
-  is only Lenovo TB330FU (Android 14, 8 GB, T5) and Android 11 x86_64
-  emulator with ARM translation (T4, not a substitute for real arm64 device).
-- Low-end Android 8+ real arm64 device(s) with 2–4 GB RAM are needed for
-  Phase 9 (currently unavailable/open).
+- At least one device per class/vendor where possible; current tested
+  devices: Lenovo TB330FU (Android 14, 8 GB, T5), Redmi Note 8 Pro
+  (Android 11, arm64, 6 GB, soft keyboard only), and API 26/28/29/30
+  x86_64 emulators (temporary x86_64 test build; not real arm64 hardware).
 
 ### 14.2 Per-change verification checklist (current practice)
 
@@ -1860,7 +1869,8 @@ From `docs/test-matrix.md`:
   size check, APK content audit, basic smoke test) while keeping manual
   real-device validation.
 - Track performance budgets per layout (terminal-only vs WebView vs agent).
-- Run full device matrix including low-end real hardware.
+- Run the remaining real low-end T1–T4 matrix; emulator + Redmi checks are
+  complete (see `docs/test-matrix.md`).
 - Fix fatal/crash paths under memory pressure and old Android APIs.
 
 ---
@@ -1881,8 +1891,8 @@ These are genuinely undecided or need future work/data:
    beyond saved `resume_argv`/`--session`; graphical task manager; whether
    limits should use cgroups/PSS or finer sampling on low-RAM devices.
 3. **Phase 9 budgets and hardware:** exact APK/RAM/startup/battery budgets
-   beyond provisional Phase 1 limits; availability of real low-end Android
-   8+ arm64 test devices.
+   beyond provisional Phase 1 limits; remaining real low-end Android 8+
+   arm64 test devices (Redmi Note 8 Pro tested; other T1–T4 devices open).
 4. **Phase 10 editable-layer architecture:** the config/theme/layout/
    script/tool layer (JSON files, shell rc, `bin/`) and live reload are
    implemented and device-verified (`docs/phase10-report.md`). Remaining
@@ -1952,6 +1962,9 @@ In `docs/screenshots/`:
 - Phase 9: `phase9-lineedit.png`, `phase9-history.png`, `phase9-reverse.png`
 - Phase 10: `phase10-theme-reload.png`, `phase10-shell-reload.png`,
   `phase10-layout-reload.png`, `phase10-base-lock.png`, `phase10-restart.png`
+- Phase 11–12: `phase12-lowend-api26/28/29/30-*.png` (x86_64 emulator
+  onboarding/self-heal) and `phase12-redmi-{onboarding,terminal,softkeyboard,
+  snapshots,alpine,source}.png` (real Redmi Note 8 Pro, soft keyboard only)
 
 ### 16.3 Latest release details
 

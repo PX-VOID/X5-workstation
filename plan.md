@@ -355,7 +355,7 @@ Exit criteria:
 
 ### Phase 9 — Performance and testing
 
-Status: **done on TB330FU (T5); low-end Android 8+ matrix open**
+Status: **done on TB330FU (T5), API 26/28/29/30 emulators and Redmi Note 8 Pro; other real T1–T4 hardware open**
 (2026-12-30, `0.9.0-phase9`). Details: `docs/phase9-report.md`,
 `docs/user-help.md`.
 
@@ -481,7 +481,7 @@ Exit criteria:
 | M3 | 4–5 | Browser and file managers work (Phases 4 and 5 done on real arm64 tablet; see Section 9) |
 | M4 | 6 | git, nano, Python, agent CLIs run (done on real arm64 tablet; see Section 9; release `0.6.1-phase6` published) |
 | M5 | 7 | Backup and sync work (done on real arm64 tablet; see Section 9; `0.7.0-phase7`) |
-| M6 | 8–9 | Agent harness/resume/limits done in Phase 8 (`0.8.0-phase8`); Phase 9 done on TB330FU (`0.9.0-phase9`, `docs/phase9-report.md`), low-end Android 8+ device matrix still open |
+| M6 | 8–9 | Agent harness/resume/limits done in Phase 8 (`0.8.0-phase8`); Phase 9 done on TB330FU (`0.9.0-phase9`, `docs/phase9-report.md`); low-end coverage added in Phase 12 (API 26/28/29/30 emulators + Redmi Note 8 Pro, see `docs/test-matrix.md`), other real T1–T4 hardware open |
 | M7 | 10–11 | Own-code editing and snapshot self-heal work |
 | M8 | 12 | Final release build with all features |
 
@@ -943,9 +943,11 @@ RAM); low-end Android 8–11 first-test hardware remains unavailable. Details:
   **25,627 kB** / RSS **135,492 kB** (3 processes); terminal+browser home
   70,820 kB PSS; +file manager 73,983 kB PSS; restored 3-pane launch
   1,256 ms.
-- Open: low-end T1–T4 real hardware, battery profiling, agreed low-end
-  budgets, wrapped-long-line editing/Tab completion, shell functions/case/
-  heredocs.
+- Open at Phase 9: low-end T1–T4 real hardware, battery profiling, agreed
+  low-end budgets, wrapped-long-line editing/Tab completion, shell
+  functions/case/heredocs. Phase 12 later added API 26/28/29/30 emulator
+  and Redmi Note 8 Pro checks plus a modeled batterystats result; other real
+  T1–T4 hardware and physical battery measurement remain open.
 - Next: Phase 10 full customization.
 
 ### Phase 10 results (2026-12-31, host + TB330FU)
@@ -1022,10 +1024,13 @@ Status: **done** on the available arm64 tablet (Lenovo TB330FU, Android 14,
   layout); PSS **27,811 kB** / RSS **133,908 kB**.
 - Open/deferred: optional on-device full-source editing and on-device
   Android SDK/Rust/JDK rebuild/install flow is not implemented; compiled
-  Kotlin/Rust source remains part of the host-built APK base. Low-end
-  Android 8–11 device matrix and battery profiling remain open from Phase
-  9. Layout reload rebuilds panes (old pane processes close); theme/config/
-  shell reloads keep shells running.
+  Kotlin/Rust source remains part of the host-built APK base (Phase 12
+  added fetch/edit/status and clear missing-tool refusal; full on-device
+  build is blocked by x86_64-only official SDK/NDK host tools). Phase 12
+  added low-end emulator + Redmi verification; other real T1–T4 hardware
+  and physical battery measurement remain open. Layout reload rebuilds panes
+  (old pane processes close); theme/config/shell reloads keep shells
+  running.
 - Next: Phase 11 snapshots and self-heal.
 
 
@@ -1077,6 +1082,16 @@ Status: **done**; release `0.12.0-phase12` (versionCode 12),
   first launch with onboarding 1,044 ms); PSS 28,625 kB / RSS 134,888 kB,
   terminal only; snapshot store 2 snapshots/8.7 KB after setup.
 - `verify-release.sh --tests` PASS; docs and release published.
-- Open: low-end Android 8–11 real-device matrix and battery profiling
-  (no hardware); full on-device SDK/Rust/JDK build not installed/verified
-  (optional flow + host fallback documented).
+- Low-end verification (2026-12-31, release `0.12.0-phase12`): API
+  26/28/29/30 x86_64 emulators (temporary test build; Alpine/proot not
+  exercised) onboarding/snapshots/self-heal, 0 crashes, onboarding
+  886–1922 ms, cold start 431–1124 ms, PSS 18.8–35.3 MB; real Redmi Note 8
+  Pro (Android 11 arm64, 6 GB, soft keyboard only) onboarding, terminal
+  input, Alpine git 2.45.4, snapshots/self-heal, source fetch/refusal,
+  0 crashes, first launch 2,177 ms, cold starts 296/224/251 ms (median
+  251 ms), PSS 50,089 kB / RSS 176,339 kB. Battery: controlled
+  `dumpsys batterystats` estimate (details in `docs/test-matrix.md`).
+- Open: other real T1–T4 arm64 hardware (only TB330FU + Redmi tested);
+  physical power-meter battery measurement; full on-device
+  SDK/Rust/JDK build blocked by x86_64-only official SDK/NDK host tools
+  (optional flow + host fallback documented in `docs/on-device-source.md`).

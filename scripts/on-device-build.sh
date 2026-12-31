@@ -2,9 +2,11 @@
 # Optional on-device release build for X5.
 #
 # The APK does not bundle a JDK, Android SDK/NDK or Rust toolchain (that would
-# add hundreds of MB). If you install them (for example inside X5's Alpine
-# runtime or on shared storage) and set ANDROID_HOME/ANDROID_NDK_HOME/JAVA_HOME,
-# this script builds the same arm64 release APK as the host flow.
+# add hundreds of MB). Official SDK/NDK tools are Linux x86_64 binaries and do
+# not run natively on arm64 Android devices; an on-device full build needs
+# arm64-native replacements. If supplied (with ANDROID_HOME/ANDROID_NDK_HOME/
+# JAVA_HOME set), this script builds the same arm64 release APK as the host
+# flow. The verified path is building on a host PC.
 #
 # Usage:
 #   sh scripts/on-device-build.sh --check   # only print tool availability

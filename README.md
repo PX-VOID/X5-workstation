@@ -88,10 +88,10 @@ workspace:
 | 6 | Tools runtime (`git`, `nano`, Python, agent CLIs) | ✅ Done · `0.6.1-phase6` (release) |
 | 7 | Local backup and device sync | ✅ Done · `0.7.0-phase7` (release) |
 | 8 | AI harness and agent optimizations | ✅ Done · `0.8.0-phase8` (release) |
-| 9 | Performance and testing | ✅ Done on TB330FU (T5) · `0.9.0-phase9`; low-end Android 8+ matrix open |
+| 9 | Performance and testing | ✅ Done on TB330FU + API 26/28/29/30 emulators + Redmi Note 8 Pro · `0.9.0-phase9`; other real T1–T4 hardware open |
 | 10 | Full in-app customization (editable layer + base lock) | ✅ Done · `0.10.0-phase10` (TB330FU + host tests) |
 | 11 | Snapshots and self-heal | ✅ Done · `0.12.0-phase12` (TB330FU + host tests) |
-| 12 | Final integration and release | ✅ Done · `0.12.0-phase12`; docs site published; low-end Android 8–11 matrix/battery open |
+| 12 | Final integration and release | ✅ Done · `0.12.0-phase12`; docs site published; low-end emulator + Redmi verified, other real T1–T4 hardware open |
 
 Each finished phase has a report with device checks, bugs found, and
 measurements in [`docs/`](docs/).
@@ -454,6 +454,19 @@ On a Lenovo TB330FU (Android 14, arm64, 8 GB RAM):
 | 10 — editable layer + base lock | **release** | **5.28 MiB** | **332 ms** | **~27.8 MB** |
 | 12 — snapshots/self-heal, onboarding, source, trimmed rootfs | **release** | **5.24 MiB** | **355 ms** (fresh) | **~28.6 MB** |
 
+Low-end checks (release `0.12.0-phase12`):
+- API 26/28/29/30 x86_64 emulators (1.5–2 GB RAM): onboarding 886–1922 ms,
+  cold start 431–1124 ms, PSS 18.8–35.3 MB, 0 crashes; onboarding,
+  snapshots and self-heal passed (x86_64 Rust test build; Alpine/proot
+  runtime not exercised there).
+- Real Redmi Note 8 Pro (Android 11, arm64, 6 GB RAM, soft keyboard only):
+  onboarding, terminal input, Alpine git 2.45.4 (`apk add --no-cache git`,
+  22 MiB/27 packages), snapshots/self-heal, source fetch/refusal passed;
+  cold start 296/224/251 ms (median 251 ms), PSS 50,089 kB / RSS 176,339 kB,
+  0 crashes. Battery result is recorded in `docs/test-matrix.md`.
+- Full real T1–T4 handset/tablet matrix is still open: only the Redmi
+  Note 8 Pro and TB330FU are real devices tested.
+
 WebView memory dominates when browser panes are open (a restored 3-pane
 terminal + WebView + file manager layout started in ~704 ms median; Phase 9
 measured 70.8 MB PSS with terminal + browser home, 74.0 MB with the file
@@ -513,8 +526,9 @@ same freeform window. Numbers and methods per phase are in the reports below.
 6. **Snapshots, self-heal, onboarding and release** — done in Phases 11–12:
    delta layer snapshots, boot/reload self-heal, first-run interactive
    setup and guide, on-device source flow (optional toolchain), trimmed
-   rootfs, docs/guide site and `0.12.0-phase12` release. Low-end Android
-   8–11 hardware matrix and battery profiling remain open.
+   rootfs, docs/guide site and `0.12.0-phase12` release. Low-end API
+   26/28/29/30 emulator checks and real Redmi Note 8 Pro checks passed; other
+   real T1–T4 hardware remains open.
 
 See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans.
 
@@ -550,7 +564,11 @@ See also the comprehensive [X5 project report](docs/project-report.md) for full 
   until its binary/manifest is supplied. A legacy Phase 6 OpenCode copy in
   the rootfs can coexist with a harness install; `uninstall` does not delete
   rootfs files.
-- Low-end Android 8–11 devices are not tested yet (only TB330FU/Android 14); battery profiling is also open. Self-heal snapshots cover the editable layer only, not user files or the compiled base.
+- Low-end testing covers API 26/28/29/30 x86_64 emulators and one real
+  Redmi Note 8 Pro (Android 11, arm64, 6 GB); the full real T1–T4 hardware
+  matrix is still open. Battery profiling is a controlled `batterystats`
+  estimate; see `docs/test-matrix.md`. Self-heal snapshots cover the
+  editable layer only, not user files or the compiled base.
 - Backup history has no automatic GC/retention limit yet (self-heal snapshots default keep 5 with `x5 snapshot prune`);
   non-config git merge conflicts are reported for manual resolution.
   `x5sh` captures per-pane history and seeds it on restore, but arrow-key

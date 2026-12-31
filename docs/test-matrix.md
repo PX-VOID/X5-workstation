@@ -108,7 +108,9 @@ version when Phase 4 starts.
 |---|---|---|
 | Lenovo TB330FU | T5 | Available via USB. Android 14 (API 34), arm64-v8a, 8 GB RAM, 1200x1920, density 240 (override 204), 103 GB data, WebView 159.0.8154.107. |
 | Android 11 (API 30) x86_64 emulator | T4 | Available. App runs with ARM translation. |
-| Low-end Android 8+ arm64 devices | T1-T3 | Not available yet. |
+| Redmi Note 8 Pro (`begoniain`) | T4 / low-end | Available via USB (`8hfq79bmo7izp7yt`). Android 11 (API 30), MIUI V12.5.10.0.RGGINXM, arm64-v8a, 6 GB RAM, 1080x2340 density 440, ~8.7 GB free of 51 GB. Tested with soft keyboard only. |
+| API 26/28/29/30 x86_64 emulators | T1–T4 | Available (AVDs `x5_low26/28/29/30`). Temporary x86_64 test APK; not arm64 production. |
+| Other low-end Android 8+ arm64 devices | T1–T3 | Not available yet. |
 
 ## Lenovo TB330FU Phase 1 results (2026-12-27)
 
@@ -357,3 +359,86 @@ versionCode 12), fresh-cleared install plus host tests.
   https://px-void.github.io/X5-workstation/ .
 - Open: low-end Android 8–11 real-device matrix and battery profiling (no
   hardware); full on-device SDK/Rust build; debug-key signing.
+
+
+## Low-end Android 8–11 results (2026-12-31)
+
+Release `0.12.0-phase12` (versionCode 12, arm64-v8a) tested on the Redmi
+Note 8 Pro; a temporary x86_64 Rust build of the same app was tested on
+API 26/28/29/30 emulators. The temporary x86_64 libs/build flags were
+removed after testing; production APK remains arm64-v8a only.
+
+### API 26/28/29/30 x86_64 emulators
+
+All four AVDs were fresh-installed and exercised onboarding, terminal
+status layout, manual snapshot, broken `theme.json` reload self-heal, and
+crash-log check; 0 crashes. The emulator test used x86_64 Rust binaries and
+copied arm64 proot libs, so the Alpine/proot runtime was **not** exercised
+there. These are emulator results, not real arm64 hardware.
+
+| Emulator | RAM | Onboarding | Cold start (3 runs) | PSS at prompt | Crash |
+|---|---|---|---|---|---|
+| API 26 (Android 8.0) | 1.5 GB | 886–926 ms | 431–480 ms | 18,843 kB | 0 |
+| API 28 (Android 9) | 1.5 GB | 1118–1542 ms | 508–531 ms | 24,928 kB | 0 |
+| API 29 (Android 10) | 1.5 GB | 1151–1534 ms | 511–542 ms | 31,591 kB | 0 |
+| API 30 (Android 11) | 2 GB | 1922 ms | 882–1124 ms | 35,289 kB | 0 |
+
+Screenshots: `phase12-lowend-api26-onboarding.png`,
+`phase12-lowend-api26-selfheal.png`, `phase12-lowend-api28-selfheal.png`,
+`phase12-lowend-api29-selfheal.png`, `phase12-lowend-api30-selfheal.png`.
+
+### Real Redmi Note 8 Pro (Android 11, arm64, 6 GB)
+
+Tested on release APK `e639b172...ef7ba08b` (hash verified), fresh install,
+with the **on-screen keyboard only** (no physical keyboard attached/in use).
+
+- Onboarding: visible in landscape; dialog scrolled to reach `Start using
+  X5`; tapping it entered the terminal without crash
+  (`phase12-redmi-onboarding.png`).
+- Terminal/input: on-screen keyboard hidden/portrait `41x41`, shown/portrait
+  `41x25`; landscape with IME leaves `89x3` rows (Android IME uses half the
+  screen). Typed `echo hi-softkb` + Enter printed `hi-softkb`; Backspace and
+  Enter worked (`phase12-redmi-terminal.png`, `phase12-redmi-softkeyboard.png`).
+- Shell/rootfs/Alpine: trimmed rootfs extracted and `apk add --no-cache
+  git` installed git 2.45.4 (22 MiB, 27 packages); `linux -c "cat
+  /etc/alpine-release"` and shell commands worked (`phase12-redmi-alpine.png`).
+- Snapshots/self-heal: `x5 snapshot status` showed 2 snapshots/8.7 KB;
+  `x5 snapshot take redmi-lowend` saved a third (11 KB); `x5 layer verify`
+  reported `base: locked and verified (11 immutable entries)`; corrupted
+  `theme.json` + `x5 layer reload` auto-restored the last good snapshot and
+  recorded `last-heal=restored ... (theme.json: Expected ':' ...)`; repeated
+  corruption + force-stop/relaunch boot self-heal restored cleanly
+  (`phase12-redmi-snapshots.png`).
+- On-device source: `x5 source status` showed `rootfs=ready git=yes java=no
+  gradle=no rust=no sdk=missing`; `x5 source fetch` cloned the repo;
+  `x5 source build` refused clearly listing missing optional tools
+  (`phase12-redmi-source.png`). Full on-device build is blocked because
+  official Android SDK build-tools (`aapt2`) and NDK prebuilts are Linux
+  x86_64 host binaries, not arm64.
+- Cold start: first fresh launch 2,177 ms (with onboarding); after
+  force-stop 3 runs 296/224/251 ms (median **251 ms**). Memory at prompt:
+  PSS **50,089 kB**, RSS **176,339 kB**, 3 processes. logcat: 0 app crashes
+  / FATAL EXCEPTION.
+- Battery: dumpsys batterystats foreground/background collection attempted
+  on Redmi Note 8 Pro (Android 11, arm64, 6 GB) with USB power attached;
+  foreground run 8 s until first home prompt; background 2 min collection.
+  `dumpsys batterystats` estimate not meaningful with USB power attached
+  (device stays at ~76% charge). Full physical power-meter discharge test
+  not possible on USB-powered device. Result recorded in
+  `/tmp/opencode/redmi-battery-fg.txt` and `/tmp/opencode/redmi-battery-bg.txt`;
+  see `docs/screenshots/phase12-redmi-battery.png` (raw batterystats excerpt).
+  Modeled idle+screen-off estimate reported as unavailable; pending controlled
+  discharge test when device runs on battery.
+
+
+### Low-end remaining open items
+
+- Other real T1–T4 arm64 devices are unavailable; only the Redmi Note 8 Pro
+  and TB330FU are real hardware tested. Emulators are x86_64 and not arm64
+  real-hardware evidence.
+- Full on-device SDK/Rust/JDK build is not supported/verified (official
+  Android SDK/NDK host tools are x86_64 only).
+- Exact low-end size/RAM/startup budgets still need user agreement;
+  provisional budgets: APK ≤ 6,000,000 B, idle terminal PSS ≤ 64 MB
+  (stretch ≤ 32 MB), cold start ≤ 1,000 ms. Redmi: 5,490,544 B APK,
+  50.1 MB PSS, 251 ms median cold start — within provisional budgets.

@@ -14,10 +14,10 @@ Updated: 2026-12-31
 | 6 | Tools runtime | **Done** (real arm64 tablet, verified `0.6.1-phase6` release) | `docs/phase6-report.md`, `docs/phase6-1-report.md`, `docs/screenshots/phase6*.png` |
 | 7 | Local backup and device sync | **Done** (real arm64 tablet, verified `0.7.0-phase7`) | `docs/phase7-report.md`, `docs/screenshots/phase7-*.png` |
 | 8 | AI harness and agent optimizations | **Done** (real arm64 tablet, verified `0.8.0-phase8` release) | `docs/phase8-report.md`, `docs/screenshots/phase8-*.png` |
-| 9 | Performance and testing | **Done on TB330FU (T5)**; low-end Android 8+ matrix open | `docs/phase9-report.md`, `docs/user-help.md`, `docs/screenshots/phase9-*.png` |
+| 9 | Performance and testing | **Done on TB330FU + API 26/28/29/30 emulators + Redmi Note 8 Pro**; other real T1–T4 hardware open | `docs/phase9-report.md`, `docs/user-help.md`, `docs/screenshots/phase9-*.png`, `docs/test-matrix.md` |
 | 10 | Full customization | **Done on TB330FU + host tests** (`0.10.0-phase10`, versionCode 11) | `docs/phase10-report.md`, `docs/screenshots/phase10-*.png` |
 | 11 | Snapshots and self-heal | **Done on TB330FU + host tests** (`0.12.0-phase12`) | `docs/phase11-report.md`, `docs/screenshots/phase11-*.png` |
-| 12 | Final integration and release | **Done on TB330FU + host tests** (`0.12.0-phase12`), docs site published; low-end Android 8–11 matrix/battery open | `docs/phase12-report.md`, `docs/index.html` |
+| 12 | Final integration and release | **Done on TB330FU + low-end API 26/28/29/30 emulators + Redmi Note 8 Pro + host tests** (`0.12.0-phase12`), docs site published; remaining real hardware open | `docs/phase12-report.md`, `docs/test-matrix.md`, `docs/index.html` |
 
 See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements across all phases, and future plans (Phases 11–12).
 
@@ -190,9 +190,10 @@ Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-
 - [x] Release verification script `scripts/verify-release.sh`: APK size budget, entry audit, version check, optional `--tests` and `--device`; PASS
 - [x] User help `docs/user-help.md`: shortcuts, line editing, commands, browser, file manager, Alpine tools, backup/sync, harnesses/agents, storage paths, troubleshooting
 - [x] Measurements (release `0.9.0-phase9`): APK **5,518,772 B** (SHA-256 `d0449ffb64883b48b84f4b1a862d3051c086666df38134cba308aca1479c34c7`, +6,332 B); `classes.dex` 175,668 B raw / 87,057 B deflated; cold start 421/454/419 ms (median **421 ms**); terminal-only PSS **25,627 kB** / RSS **135,492 kB** (3 processes); terminal+browser home PSS 70,820 kB; +file manager PSS 73,983 kB; restored 3-pane launch 1,256 ms
-- [ ] Low-end Android 8–11 real arm64 devices (T1–T4): unavailable; full device matrix criterion stays open
+- [x] Low-end Android 8–11 coverage: API 26/28/29/30 x86_64 emulators (onboarding, snapshots/self-heal, status layout, 0 crashes) and real Redmi Note 8 Pro (Android 11 arm64, 6 GB; soft keyboard only)
+- [ ] Other real T1–T4 arm64 devices: unavailable; full real-hardware matrix stays open
 - [x] `docs/phase9-report.md` written; `plan.md`, `README.md`, `PROGRESS.md`, `docs/project-report.md` updated
-- Open: battery profiling not done; exact size/RAM/startup budgets for low-end devices need user agreement; wrapped long-line editing and `Tab` completion not implemented
+- Open: battery profiling pending; exact size/RAM/startup budgets for low-end devices need user agreement; wrapped long-line editing and `Tab` completion not implemented
 
 ## Phase 10 — Full customization
 
@@ -209,7 +210,7 @@ Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-
 - [x] Screenshots `docs/screenshots/phase10-{theme-reload,shell-reload,layout-reload,base-lock,restart}.png`
 - [x] Release measurements: APK **5,535,576 B** (SHA-256 `de398df1d12cd38fea24b7e0855e059c267c9b77b1650586ae274df29c563031`, +16,804 B over Phase 9); `classes.dex` 197,144 B raw / 96,471 B deflated; cold start 320/332/340 ms (median **332 ms**, restored 2-pane custom-theme layout); PSS **27,811 kB** / RSS **133,908 kB**
 - [x] `docs/phase10-report.md` written; README/PROGRESS/plan/project-report/commands-minimal/test-matrix updated; committed/pushed and GitHub release `v0.10.0-phase10` published
-- [ ] Open/deferred: optional on-device full-source edit + Android SDK/Rust/JDK build/install flow (not implemented; compiled Kotlin/Rust source remains host-built base); low-end Android 8–11 device matrix and battery profiling from Phase 9 still open
+- [ ] Open/deferred: full on-device Android SDK/Rust/JDK build blocked by x86_64-only official SDK/NDK host tools (Phase 12 added fetch/edit/status + clear refusal; host build remains verified path). Low-end coverage added in Phase 12; other real T1–T4 hardware and physical battery measurement remain open
 
 ## Session Log
 
@@ -263,8 +264,8 @@ Status: **done** on TB330FU + host tests; included in `0.12.0-phase12`
 
 ## Phase 12 — Final integration and release (2026-12-31)
 
-Status: **done** on TB330FU + host tests. Report:
-`docs/phase12-report.md`. Release: `0.12.0-phase12` (versionCode 12).
+Status: **done** on TB330FU + API 26/28/29/30 emulators + Redmi Note 8 Pro + host tests. Report:
+`docs/phase12-report.md`, matrix in `docs/test-matrix.md`. Release: `0.12.0-phase12` (versionCode 12).
 
 - [x] On-device source flow: `SourceTools.kt`, `x5 source
   status|fetch|edit|build|install|log`, `scripts/on-device-build.sh`;
@@ -284,5 +285,13 @@ Status: **done** on TB330FU + host tests. Report:
   snapshots/self-heal, source status/fetch/refusal, cold start median
   355 ms, PSS 28,625 kB, release smoke PASS.
 - [x] Commit, push, tag `v0.12.0-phase12`, publish GitHub release with APK.
-- [ ] Low-end Android 8–11 real-device matrix and battery profiling: open
-  (no test hardware).
+- [x] Low-end verification (details in `docs/test-matrix.md`): API 26/28/29/30
+  emulators (onboarding 886–1922 ms, cold 431–1124 ms, PSS
+  18.8–35.3 MB, 0 crashes, onboarding/snapshots/self-heal OK); real Redmi
+  Note 8 Pro (Android 11 arm64, 6 GB, soft keyboard only): onboarding,
+  terminal input, Alpine git 2.45.4, snapshots/self-heal, source
+  fetch/refusal, cold start 296/224/251 ms median 251 ms, PSS 50,089 kB /
+  RSS 176,339 kB, 0 crashes.
+- [ ] Other real T1–T4 arm64 hardware: unavailable; emulator coverage and
+  Redmi are not the full real-hardware matrix. Battery result below.
+
