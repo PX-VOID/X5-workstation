@@ -19,6 +19,8 @@ abstract class Pane(val kind: String) {
     open fun setActive(active: Boolean) {}
     open fun onTrimMemory(level: Int) {}
     open fun onStoragePermissionChanged() {}
+    /** Re-apply editable-layer theme/config to a live pane. */
+    open fun applyLayerConfig() {}
     open fun displayName(): String = kind
 }
 
@@ -76,6 +78,10 @@ class TerminalPane(
     fun currentCwd(): String? = process.currentCwd() ?: initialDir
 
     fun historyLines(max: Int = 200): List<String> = process.historyLines(max)
+
+    override fun applyLayerConfig() {
+        terminalView.applyTheme()
+    }
 
     fun seedHistory(lines: List<String>) = process.seedHistory(lines)
 

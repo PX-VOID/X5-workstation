@@ -1,6 +1,6 @@
 # X5 Progress Tracker
 
-Updated: 2026-12-30
+Updated: 2026-12-31
 
 ## Overall Project Status
 
@@ -15,11 +15,11 @@ Updated: 2026-12-30
 | 7 | Local backup and device sync | **Done** (real arm64 tablet, verified `0.7.0-phase7`) | `docs/phase7-report.md`, `docs/screenshots/phase7-*.png` |
 | 8 | AI harness and agent optimizations | **Done** (real arm64 tablet, verified `0.8.0-phase8` release) | `docs/phase8-report.md`, `docs/screenshots/phase8-*.png` |
 | 9 | Performance and testing | **Done on TB330FU (T5)**; low-end Android 8+ matrix open | `docs/phase9-report.md`, `docs/user-help.md`, `docs/screenshots/phase9-*.png` |
-| 10 | Full customization | Not started | — |
+| 10 | Full customization | **Done on TB330FU + host tests** (`0.10.0-phase10`, versionCode 11) | `docs/phase10-report.md`, `docs/screenshots/phase10-*.png` |
 | 11 | Snapshots and self-heal | Not started | — |
 | 12 | Final integration and release | Not started | — |
 
-See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements across all phases, and future plans (Phases 9–12).
+See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements across all phases, and future plans (Phases 11–12).
 
 ## Pickup Audit (2026-12-27 16:50 IST)
 
@@ -194,6 +194,23 @@ Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-
 - [x] `docs/phase9-report.md` written; `plan.md`, `README.md`, `PROGRESS.md`, `docs/project-report.md` updated
 - Open: battery profiling not done; exact size/RAM/startup budgets for low-end devices need user agreement; wrapped long-line editing and `Tab` completion not implemented
 
+## Phase 10 — Full customization
+
+- [x] Design implemented: immutable read-only APK/native-lib base + editable layer under `files/linux-home/.x5/layer` (guest `/root/.x5/layer`, `$X5_LAYER_DIR`); defaults seeded safely, no AndroidX/third-party deps
+- [x] `Theme` + `LayerConfig` (`Layer.kt`): palette (`bg/fg/cursor/selection/top_bar/panel/panel_alt/raised/border/muted/accent/warn`), terminal `font_size`/`scrollback`/16-color `palette`, browser `search`/`home`/`user_agent`, files `show_hidden`/`start_path`; JSON validation with error reporting and safe defaults
+- [x] Live theme/config application: `TerminalView` dynamic colors/font metrics/scrollback (`applyTheme`), `MainActivity` chrome/chips/launcher, `PaneContainer` chrome, `BrowserPane` toolbar/tabs/home/search/UA, `FileManagerPane` palette/hidden/start path (`applyLayerConfig` hooks)
+- [x] Layout in editable layer: `layout.json` primary persisted layout (with pre-Phase-10 SharedPreferences migration), `layouts/single.json` + `layouts/dev.json`, live apply on reload, `x5 layout list|save [NAME]|load NAME|reload`
+- [x] Shell customization: `x5sh` sources `$X5_LAYER_DIR/shell/rc.sh` at start and auto-reloads on mtime change before prompts; `alias`/`unalias` builtins with expansion; `layer` builtin (`status|reload|edit|path|list|base|verify`) forwarding via control server and reloading rc; layer `bin/` first on PATH and overrides applets/tools (POSIX scripts via `/system/bin/sh`, ELF direct)
+- [x] Guest integration: `x5-linux` exports `X5_LAYER_DIR=/root/.x5/layer`, `X5_BASE_LOCKED=1`, adds `/root/.x5/layer/bin` to guest PATH, and uses `shell/guest-rc.sh` as interactive `ENV` when present; native `ShellProcess.applyNativeEnv` sets `X5_LAYER_DIR`/`X5_BASE_LOCKED` and prepends layer `bin` to PATH
+- [x] Base lock: `files/x5-base.lock.json` SHA-256 manifest of APK + 10 native libs (rewrite on app upgrade, read-only after write); `x5 layer base/verify`; `resolveEditable` canonical path confinement; `layer edit` rejects absolute/`..` escapes; `base is locked` errors; fixed `verify-release.sh` aapt2 `head` SIGPIPE under pipefail
+- [x] Help/docs: `docs/user-help.md` customization section + commands/paths/troubleshooting; `docs/phase10-report.md`; README/PROGRESS/plan/project-report/commands-minimal/test-matrix updated
+- [x] Host tests: `scripts/test-layer.sh` (default JSON templates, rc env+aliases, layer bin scripts/tool override, runtime alias builtin, edit path confinement, interactive live rc auto-reload) PASS; wired into `scripts/verify-release.sh --tests`; `cargo test --workspace` PASS; `verify-release.sh --tests` PASS
+- [x] Device verification on TB330FU release `0.10.0-phase10` (versionCode 11): upgraded from Phase 9, no crash; `x5 layer status/verify/base` (`base: locked and verified (11 immutable entries)`); `x5 layer edit ../escape` rejected `path escapes editable layer; base is locked`; wrote `theme.json` in X5 terminal and `x5 layer reload` applied blue/orange theme live; wrote rc alias in X5 and `layer reload`/auto-reload applied `p10` alias + default `x5-example` layer bin tool; edited `layout.json` to 2 horizontal terminal panes and `x5 layer reload` applied live (pid unchanged 29375); `x5 layout save p10split`/`load single`/`load p10split`; force-stop/relaunch restored theme + 2-pane layout + alias + verified base
+- [x] Screenshots `docs/screenshots/phase10-{theme-reload,shell-reload,layout-reload,base-lock,restart}.png`
+- [x] Release measurements: APK **5,535,576 B** (SHA-256 `de398df1d12cd38fea24b7e0855e059c267c9b77b1650586ae274df29c563031`, +16,804 B over Phase 9); `classes.dex` 197,144 B raw / 96,471 B deflated; cold start 320/332/340 ms (median **332 ms**, restored 2-pane custom-theme layout); PSS **27,811 kB** / RSS **133,908 kB**
+- [x] `docs/phase10-report.md` written; README/PROGRESS/plan/project-report/commands-minimal/test-matrix updated; committed/pushed and GitHub release `v0.10.0-phase10` published
+- [ ] Open/deferred: optional on-device full-source edit + Android SDK/Rust/JDK build/install flow (not implemented; compiled Kotlin/Rust source remains host-built base); low-end Android 8–11 device matrix and battery profiling from Phase 9 still open
+
 ## Session Log
 
 - **2026-12-27 16:50** — Audited repo, timestamps, code, and TB330FU device state. Found Phase 4 code already implemented and installed (`0.4.0-phase4`), pending hardening, complete device verification, screenshots, measurements, and documentation. Created `PROGRESS.md`.
@@ -213,3 +230,4 @@ Checked workspace and connected arm64 device (Lenovo TB330FU, Android 14, arm64-
 - **2026-12-29 11:55** — Phase 7 complete: implemented `rust/x5-backup` (CDC chunk store, snapshots, state capture/restore, git sync, safety guards), wired shell commands, per-pane history, and top-bar status; fixed proot `/sdcard` git safe.directory, SIGPIPE, latest-snapshot sorting, and state-restore ordering bugs. Verified host integration suite and real TB330FU release build (`0.7.0-phase7`, versionCode 8): delta savings, file/state restore, two-store git sync via bare remote on `/sdcard`, top bar status. Release APK 5,267,243 B, cold start median 406 ms, PSS ~27.4 MB; wrote `docs/phase7-report.md`, 4 screenshots, updated docs; committed, pushed, and published GitHub release `v0.7.0-phase7`.
 - **2026-12-30 13:20** — Phase 9 (TB330FU part): completed shell line editor and terminal escape/input fixes from the previous session, verified them on TB330FU release `0.9.0-phase9` (line editing, history, `Ctrl+C/L`, reverse video, 3-pane restore), measured cold start (median 421 ms) and PSS (25.6 MB terminal-only; 73.98 MB with browser + file manager), wrote `scripts/verify-release.sh` (PASS with `--tests --device`), `docs/user-help.md`, `docs/phase9-report.md`, and updated `plan.md`, `README.md`, `PROGRESS.md`, `docs/project-report.md`. Low-end Android 8+ device matrix and battery profiling remain open.
 - **2026-12-30 09:35** — Phase 8 complete: implemented `rust/x5-agent` (optional harness registry/installers for OpenCode, Freebuff via private glibc, Luna stub/custom manifests; detached task runner with JSON metadata/logs, auto-resume, RAM-tuned RSS soft/hard limits, CPU nice throttle, per-task flock), wired app/shell/terminal env and state capture/restore, and fixed SIGPIPE, SELinux alive check, notice timing, wrapper preservation, and CPU% scaling. Verified host workspace tests and TB330FU release `0.8.0-phase8` (versionCode 9): OpenCode TUI/headless, Freebuff doctor 7/7, force-stop resume, 310 MB hard-limit kill, CPU/soft nice +19, state dump/restore, harness storage. Final release APK 5,512,440 B (SHA-256 `ebe8b279fef01e522e344c7d2b2f8e66b17c6db26d3a72e5e42e68ea5e043643`), cold start median 392 ms, PSS 26,122–26,266 kB; wrote `docs/phase8-report.md`, 9 screenshots, updated all docs; committed, pushed, published GitHub release `v0.8.0-phase8`.
+- **2026-12-31 15:10** — Phase 10 complete: implemented immutable APK base + editable layer (`Layer.kt`: theme/terminal/browser/files configs, live layout.json, base manifest/hash lock, safe path resolver), live theme/config apply across terminal/top bar/chips/panes/browser/file manager, shell rc/alias/`layer` builtin/layer-bin override/auto-reload, guest `ENV`/PATH wiring, `x5 layer ...`/`x5 layout ...` controls and `LY` button, help/docs. Host `scripts/test-layer.sh` + `cargo test --workspace` + `verify-release.sh --tests` PASS; fixed `verify-release.sh` aapt2 SIGPIPE and base-manifest read-only rewrite on upgrade. Device-verified on TB330FU release `0.10.0-phase10` (versionCode 11) with inside-X5 theme, shell alias/bin, layout edits live via reload (same pid), base verify/escape rejection, and restart persistence; screenshots `phase10-*.png`. Release APK 5,535,576 B (SHA-256 `de398df1d12cd38fea24b7e0855e059c267c9b77b1650586ae274df29c563031`), cold start median 332 ms, PSS 27,811 kB; optional on-device full-source rebuild flow remains deferred.

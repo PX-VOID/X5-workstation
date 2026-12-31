@@ -196,6 +196,9 @@ class ShellProcess(
             env["X5_LINUX_HOME"] = LinuxRuntime.homeDir(appContext).absolutePath
             env["X5_AGENT_HOME"] = File(LinuxRuntime.homeDir(appContext), ".x5/agents").absolutePath
             env["X5_HARNESS_HOME"] = File(LinuxRuntime.homeDir(appContext), ".x5/harnesses").absolutePath
+            val layerDir = File(LinuxRuntime.homeDir(appContext), ".x5/layer")
+            env["X5_LAYER_DIR"] = layerDir.absolutePath
+            env["X5_BASE_LOCKED"] = "1"
             env["X5_PROOT_TMP"] = LinuxRuntime.tmpDir(appContext).absolutePath
             env["X5_HOME"] = appContext.filesDir.absolutePath
             env["X5_STORAGE"] = StorageAccess.sharedStorageRoot().absolutePath
@@ -204,7 +207,8 @@ class ShellProcess(
                 env["X5_CTL_PORT"] = ctlPort.toString()
                 env["X5_CTL_TOKEN"] = ctlToken
             }
-            env["PATH"] = "/system/bin:/system/xbin:/product/bin:/vendor/bin"
+            env["PATH"] = File(layerDir, "bin").absolutePath +
+                ":/system/bin:/system/xbin:/product/bin:/vendor/bin"
             env["LANG"] = "C.UTF-8"
         }
     }

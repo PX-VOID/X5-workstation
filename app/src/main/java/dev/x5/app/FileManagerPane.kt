@@ -42,6 +42,8 @@ class FileManagerPane(
     private data class TreeItem(val label: String, val path: String, val indent: Int, val isBookmark: Boolean)
 
     private val root: LinearLayout
+    private lateinit var toolbar: LinearLayout
+    private lateinit var actionsScroll: HorizontalScrollView
     private val pathText: TextView
     private val permBtn: TextView
     private val treeList: ListView
@@ -107,7 +109,7 @@ class FileManagerPane(
                 val meta = TextView(activity).apply {
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
                     typeface = Typeface.MONOSPACE
-                    setTextColor(0xFF8B949E.toInt())
+                    setTextColor(Theme.muted)
                     maxLines = 1
                 }
                 addView(tag)
@@ -118,8 +120,8 @@ class FileManagerPane(
             val selected = position == selectedIndex && !treeFocused
             row.setBackgroundColor(
                 when {
-                    selected -> 0xFF1F3A5F.toInt()
-                    position == selectedIndex -> 0xFF21262D.toInt()
+                    selected -> Theme.selection
+                    position == selectedIndex -> Theme.border
                     else -> Color.TRANSPARENT
                 }
             )
@@ -134,17 +136,17 @@ class FileManagerPane(
             }
             tag.setTextColor(
                 when {
-                    e.isDir -> 0xFF58A6FF.toInt()
+                    e.isDir -> Theme.accent
                     e.isSymlink -> 0xFF56D4DD.toInt()
-                    else -> 0xFF8B949E.toInt()
+                    else -> Theme.muted
                 }
             )
             name.text = if (e.isDir) "${e.name}/" else if (e.isSymlink) "${e.name}@" else e.name
             name.setTextColor(
                 when {
-                    selected -> Color.WHITE
-                    e.isDir -> 0xFF79C0FF.toInt()
-                    else -> 0xFFE6EDF3.toInt()
+                    selected -> Theme.fg
+                    e.isDir -> Theme.accent
+                    else -> Theme.fg
                 }
             )
             val sizeStr = if (e.isDir) "<DIR>" else FileOps.formatSize(e.size)
@@ -176,17 +178,17 @@ class FileManagerPane(
             tv.text = item.label
             tv.setBackgroundColor(
                 when {
-                    selected -> 0xFF1F3A5F.toInt()
-                    isCurrent -> 0xFF21262D.toInt()
+                    selected -> Theme.selection
+                    isCurrent -> Theme.border
                     else -> Color.TRANSPARENT
                 }
             )
             tv.setTextColor(
                 when {
-                    selected -> Color.WHITE
-                    item.isBookmark -> 0xFF79C0FF.toInt()
-                    isCurrent -> 0xFFE6EDF3.toInt()
-                    else -> 0xFF8B949E.toInt()
+                    selected -> Theme.fg
+                    item.isBookmark -> Theme.accent
+                    isCurrent -> Theme.fg
+                    else -> Theme.muted
                 }
             )
             return tv
@@ -195,10 +197,19 @@ class FileManagerPane(
 
     init {
         val candidate = initialPath?.trim()?.takeIf { it.isNotEmpty() }?.let { File(it) }
-        currentDir = if (candidate != null && candidate.isDirectory && candidate.canRead()) {
-            candidate.absolutePath
-        } else {
-            StorageAccess.defaultBrowseRoot(activity).absolutePath
+        val cfgPath = LayerConfig.filesStartPath.takeIf { it.isNotEmpty() }
+        val cfgCandidate = cfgPath?.let { raw ->
+            when {
+                raw.startsWith("~/") -> File(activity.filesDir, raw.substring(2))
+                raw.startsWith("/") -> File(raw)
+                else -> File(activity.filesDir, raw)
+            }
+        }
+        showHidden = LayerConfig.filesShowHidden
+        currentDir = when {
+            candidate != null && candidate.isDirectory && candidate.canRead() -> candidate.absolutePath
+            cfgCandidate != null && cfgCandidate.isDirectory && cfgCandidate.canRead() -> cfgCandidate.absolutePath
+            else -> StorageAccess.defaultBrowseRoot(activity).absolutePath
         }
 
         root = LinearLayout(activity).apply {
@@ -210,10 +221,10 @@ class FileManagerPane(
         }
 
         // Toolbar.
-        val toolbar = LinearLayout(activity).apply {
+        toolbar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(0xFF161B22.toInt())
+            setBackgroundColor(Theme.panel)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(32)
             )
@@ -224,7 +235,7 @@ class FileManagerPane(
                 contentDescription = desc
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                setTextColor(0xFFE6EDF3.toInt())
+                setTextColor(Theme.fg)
                 setPadding(dp(7), 0, dp(7), 0)
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -249,8 +260,8 @@ class FileManagerPane(
         permBtn = TextView(activity).apply {
             text = "Grant Storage"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            setTextColor(0xFFFFD580.toInt())
-            setBackgroundColor(0xFF3A2A0A.toInt())
+            setTextColor(Theme.warn)
+            setBackgroundColor(Theme.raised)
             setPadding(dp(8), dp(3), dp(8), dp(3))
             isFocusable = false
             isClickable = true
@@ -263,8 +274,8 @@ class FileManagerPane(
         pathText = TextView(activity).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.MONOSPACE
-            setTextColor(0xFF8B949E.toInt())
-            setBackgroundColor(0xFF0F141A.toInt())
+            setTextColor(Theme.muted)
+            setBackgroundColor(Theme.panelAlt)
             setPadding(dp(8), dp(3), dp(8), dp(3))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.START
@@ -286,7 +297,7 @@ class FileManagerPane(
         treeList = ListView(activity).apply {
             adapter = treeAdapter
             dividerHeight = 0
-            setBackgroundColor(0xFF0D1218.toInt())
+            setBackgroundColor(Theme.panelAlt)
             isFocusable = false
             defaultFocusHighlightEnabled = false
             setOnItemClickListener { _, _, pos, _ ->
@@ -296,7 +307,7 @@ class FileManagerPane(
             }
         }
         val divider = View(activity).apply {
-            setBackgroundColor(0xFF21262D.toInt())
+            setBackgroundColor(Theme.border)
             layoutParams = LinearLayout.LayoutParams(maxOf(1, dp(1)), ViewGroup.LayoutParams.MATCH_PARENT)
         }
         fileList = ListView(activity).apply {
@@ -328,22 +339,22 @@ class FileManagerPane(
         promptBar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(0xFF1F2630.toInt())
+            setBackgroundColor(Theme.raised)
             setPadding(dp(8), dp(4), dp(8), dp(4))
             visibility = View.GONE
         }
         promptLabel = TextView(activity).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setTextColor(0xFF58A6FF.toInt())
+            setTextColor(Theme.accent)
             setPadding(0, 0, dp(6), 0)
         }
         promptInput = EditText(activity).apply {
             setSingleLine(true)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(0xFFE6EDF3.toInt())
-            setHintTextColor(0xFF8B949E.toInt())
+            setTextColor(Theme.fg)
+            setHintTextColor(Theme.muted)
             setHighlightColor(TerminalView.SELECTION_BG)
-            setBackgroundColor(0xFF0B0F14.toInt())
+            setBackgroundColor(Theme.bg)
             setPadding(dp(6), dp(3), dp(6), dp(3))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_DONE
@@ -384,9 +395,9 @@ class FileManagerPane(
         )
 
         // Compact secondary touch action bar.
-        val actionsScroll = HorizontalScrollView(activity).apply {
+        actionsScroll = HorizontalScrollView(activity).apply {
             isHorizontalScrollBarEnabled = false
-            setBackgroundColor(0xFF161B22.toInt())
+            setBackgroundColor(Theme.panel)
         }
         val actionsRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -397,7 +408,7 @@ class FileManagerPane(
                 TextView(activity).apply {
                     text = label
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-                    setTextColor(0xFFE6EDF3.toInt())
+                    setTextColor(Theme.fg)
                     setPadding(dp(8), dp(5), dp(8), dp(5))
                     isFocusable = false
                     isClickable = true
@@ -426,8 +437,8 @@ class FileManagerPane(
         statusBar = TextView(activity).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             typeface = Typeface.MONOSPACE
-            setTextColor(0xFF8B949E.toInt())
-            setBackgroundColor(0xFF0F141A.toInt())
+            setTextColor(Theme.muted)
+            setBackgroundColor(Theme.panelAlt)
             setPadding(dp(8), dp(2), dp(8), dp(3))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -454,6 +465,28 @@ class FileManagerPane(
 
     private fun updatePermissionBadge() {
         permBtn.visibility = if (StorageAccess.hasAllFilesAccess(activity)) View.GONE else View.VISIBLE
+    }
+
+    override fun applyLayerConfig() {
+        root.setBackgroundColor(Theme.bg)
+        toolbar.setBackgroundColor(Theme.panel)
+        pathText.setTextColor(Theme.muted)
+        pathText.setBackgroundColor(Theme.panelAlt)
+        treeList.setBackgroundColor(Theme.panelAlt)
+        fileList.setBackgroundColor(Theme.bg)
+        promptBar.setBackgroundColor(Theme.raised)
+        promptLabel.setTextColor(Theme.accent)
+        promptInput.setTextColor(Theme.fg)
+        promptInput.setHintTextColor(Theme.muted)
+        promptInput.setHighlightColor(Theme.selection)
+        promptInput.setBackgroundColor(Theme.bg)
+        actionsScroll.setBackgroundColor(Theme.panel)
+        statusBar.setTextColor(Theme.muted)
+        statusBar.setBackgroundColor(Theme.panelAlt)
+        permBtn.setTextColor(Theme.warn)
+        permBtn.setBackgroundColor(Theme.raised)
+        showHidden = LayerConfig.filesShowHidden
+        refresh()
     }
 
     override fun onStoragePermissionChanged() {

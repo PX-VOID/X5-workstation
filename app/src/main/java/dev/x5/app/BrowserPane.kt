@@ -64,6 +64,7 @@ class BrowserPane(
     }
 
     private val root: LinearLayout
+    private lateinit var toolbar: LinearLayout
     private val urlBar: EditText
     private val tabsRow: LinearLayout
     private val tabScroll: HorizontalScrollView
@@ -103,10 +104,10 @@ class BrowserPane(
             defaultFocusHighlightEnabled = false
         }
 
-        val toolbar = LinearLayout(activity).apply {
+        toolbar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(0xFF161B22.toInt())
+            setBackgroundColor(Theme.panel)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(34)
             )
@@ -117,7 +118,7 @@ class BrowserPane(
                 contentDescription = desc
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                setTextColor(0xFFE6EDF3.toInt())
+                setTextColor(Theme.fg)
                 setPadding(dp(4), 0, dp(4), 0)
                 layoutParams = LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.MATCH_PARENT)
                 isFocusable = false
@@ -138,10 +139,10 @@ class BrowserPane(
             setSingleLine(true)
             hint = "Search or URL"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(0xFFE6EDF3.toInt())
-            setHintTextColor(0xFF8B949E.toInt())
+            setTextColor(Theme.fg)
+            setHintTextColor(Theme.muted)
             setHighlightColor(TerminalView.SELECTION_BG)
-            setBackgroundColor(0xFF0B0F14.toInt())
+            setBackgroundColor(Theme.bg)
             defaultFocusHighlightEnabled = false
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_GO
@@ -195,7 +196,7 @@ class BrowserPane(
 
         tabScroll = HorizontalScrollView(activity).apply {
             isHorizontalScrollBarEnabled = false
-            setBackgroundColor(0xFF0F141A.toInt())
+            setBackgroundColor(Theme.panelAlt)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(28)
             )
@@ -214,8 +215,8 @@ class BrowserPane(
 
         statusBar = TextView(activity).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            setTextColor(0xFF8B949E.toInt())
-            setBackgroundColor(0xFF161B22.toInt())
+            setTextColor(Theme.muted)
+            setBackgroundColor(Theme.panel)
             setPadding(dp(8), dp(2), dp(8), dp(2))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -301,6 +302,54 @@ class BrowserPane(
         }
     }
 
+    private fun loadHomeContent(web: WebView) {
+        val home = LayerConfig.browserHome.trim()
+        if (home.isEmpty()) {
+            web.loadDataWithBaseURL(null, HOME_HTML, "text/html", "utf-8", null)
+            return
+        }
+        val url = when {
+            home.startsWith("http://") || home.startsWith("https://") ||
+                home.startsWith("file:") || home.startsWith("about:") ||
+                home.startsWith("data:") || home.startsWith("content:") -> home
+            home.startsWith("~/") -> {
+                val f = File(activity.filesDir, home.substring(2))
+                "file://" + f.absolutePath
+            }
+            home.startsWith("/") -> "file://$home"
+            else -> "https://$home"
+        }
+        web.loadUrl(url)
+    }
+
+    override fun applyLayerConfig() {
+        root.setBackgroundColor(Theme.bg)
+        toolbar.setBackgroundColor(Theme.panel)
+        urlBar.setTextColor(Theme.fg)
+        urlBar.setHintTextColor(Theme.muted)
+        urlBar.setHighlightColor(Theme.selection)
+        urlBar.setBackgroundColor(Theme.bg)
+        tabScroll.setBackgroundColor(Theme.panelAlt)
+        statusBar.setTextColor(Theme.muted)
+        statusBar.setBackgroundColor(Theme.panel)
+        progressBar.setBackgroundColor(Theme.accent)
+        webHost.setBackgroundColor(Theme.bg)
+        backBtn.setTextColor(Theme.fg)
+        fwdBtn.setTextColor(Theme.fg)
+        reloadBtn.setTextColor(Theme.fg)
+        for (t in tabs) {
+            val w = t.web ?: continue
+            try {
+                val ua = LayerConfig.browserUserAgent
+                w.settings.userAgentString = if (ua.isNotBlank()) ua else WebSettings.getDefaultUserAgent(activity)
+            } catch (_: Throwable) {
+            }
+            if (t.isHome) loadHomeContent(w)
+        }
+        updateTabStrip()
+        updateNavigationUi()
+    }
+
     private fun ensureWeb(tab: Tab): WebView {
         tab.web?.let { return it }
         val web = WebView(activity)
@@ -327,6 +376,15 @@ class BrowserPane(
             setGeolocationEnabled(false)
             setSupportMultipleWindows(false)
             enableDarkMode(this)
+            val ua = LayerConfig.browserUserAgent
+            if (ua.isNotBlank()) {
+                userAgentString = ua
+            } else {
+                try {
+                    userAgentString = WebSettings.getDefaultUserAgent(activity)
+                } catch (_: Throwable) {
+                }
+            }
         }
         try {
             CookieManager.getInstance().apply {
@@ -490,7 +548,7 @@ class BrowserPane(
             )
         )
         if (tab.isHome) {
-            web.loadDataWithBaseURL(null, HOME_HTML, "text/html", "utf-8", null)
+            loadHomeContent(web)
         } else if (tab.url.isNotEmpty()) {
             web.loadUrl(tab.url)
         }
@@ -579,7 +637,7 @@ class BrowserPane(
             }
         }
         if (s.any { it.isWhitespace() } || !s.contains('.')) {
-            return "https://duckduckgo.com/?q=" + Uri.encode(s)
+            return LayerConfig.browserSearch.replace("{q}", Uri.encode(s))
         }
         return "https://$s"
     }
@@ -629,9 +687,9 @@ class BrowserPane(
         val canBack = web?.canGoBack() == true
         val canFwd = web?.canGoForward() == true
         backBtn.isEnabled = canBack
-        backBtn.setTextColor(if (canBack) 0xFFE6EDF3.toInt() else 0xFF4B5563.toInt())
+        backBtn.setTextColor(if (canBack) Theme.fg else Theme.border)
         fwdBtn.isEnabled = canFwd
-        fwdBtn.setTextColor(if (canFwd) 0xFFE6EDF3.toInt() else 0xFF4B5563.toInt())
+        fwdBtn.setTextColor(if (canFwd) Theme.fg else Theme.border)
         val loading = tab?.loading == true
         reloadBtn.text = if (loading) "\u2715" else "\u27F3"
         reloadBtn.contentDescription = if (loading) "Stop" else "Reload"
@@ -657,7 +715,7 @@ class BrowserPane(
             val chip = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setBackgroundColor(if (isActive) 0xFF30363D.toInt() else 0xFF161B22.toInt())
+                setBackgroundColor(if (isActive) Theme.border else Theme.panel)
                 setPadding(dp(8), 0, if (tabs.size > 1) dp(2) else dp(8), 0)
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -672,7 +730,7 @@ class BrowserPane(
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                setTextColor(if (isActive) Color.WHITE else 0xFF8B949E.toInt())
+                setTextColor(if (isActive) Color.WHITE else Theme.muted)
                 isFocusable = false
             }
             chip.addView(label)
@@ -682,7 +740,7 @@ class BrowserPane(
                     contentDescription = "Close tab"
                     gravity = Gravity.CENTER
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                    setTextColor(0xFF8B949E.toInt())
+                    setTextColor(Theme.muted)
                     setPadding(dp(6), 0, dp(6), 0)
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -701,8 +759,8 @@ class BrowserPane(
             contentDescription = "New tab"
             gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(0xFFE6EDF3.toInt())
-            setBackgroundColor(0xFF161B22.toInt())
+            setTextColor(Theme.fg)
+            setBackgroundColor(Theme.panel)
             setPadding(dp(10), 0, dp(10), 0)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -879,7 +937,7 @@ class BrowserPane(
         if (web == null) {
             if (paneActive) ensureWeb(tab)
         } else {
-            web.loadDataWithBaseURL(null, HOME_HTML, "text/html", "utf-8", null)
+            loadHomeContent(web)
         }
         updateTabStrip()
         updateNavigationUi()

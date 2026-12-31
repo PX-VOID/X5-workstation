@@ -33,13 +33,12 @@ import kotlin.math.min
  */
 class TerminalView(context: Context) : View(context) {
     companion object {
-        const val MAX_SCROLLBACK = 1000
         const val DEFAULT_FG = -1
         const val DEFAULT_BG = -2
-        const val FG_COLOR = 0xFFE6EDF3.toInt()
-        const val BG_COLOR = 0xFF0B0F14.toInt()
-        const val CURSOR_COLOR = 0xFF58A6FF.toInt()
-        const val SELECTION_BG = 0xFF264F78.toInt()
+        val FG_COLOR: Int get() = Theme.fg
+        val BG_COLOR: Int get() = Theme.bg
+        val CURSOR_COLOR: Int get() = Theme.cursor
+        val SELECTION_BG: Int get() = Theme.selection
 
         val PALETTE = IntArray(256).also { p ->
             val base = intArrayOf(
@@ -93,17 +92,17 @@ class TerminalView(context: Context) : View(context) {
     private val density = resources.displayMetrics.scaledDensity
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.MONOSPACE
-        textSize = 15f * density
+        textSize = Theme.terminalFontSize * density
     }
     private val bgPaint = Paint().apply { style = Paint.Style.FILL }
     private var drawChars = CharArray(0)
-    private val cellW: Int
-    private val cellH: Int
-    private val baseline: Int
-    private val padLeft: Int
-    private val padTop: Int
-    private val padRight: Int
-    private val padBottom: Int
+    private var cellW: Int = 1
+    private var cellH: Int = 1
+    private var baseline: Int = 1
+    private val padLeft: Int = dp(6)
+    private val padTop: Int = dp(4)
+    private val padRight: Int = dp(6)
+    private val padBottom: Int = dp(4)
 
     // Screen state.
     private var cols = 80
@@ -174,20 +173,44 @@ class TerminalView(context: Context) : View(context) {
         isFocusableInTouchMode = true
         defaultFocusHighlightEnabled = false
         setBackgroundColor(BG_COLOR)
-        val fm = paint.fontMetrics
-        cellW = max(1, ceil(paint.measureText("MMMMMMMMMM") / 10f).toInt())
-        cellH = max(1, ceil(fm.descent - fm.ascent + 2f).toInt())
-        baseline = ceil(-fm.ascent).toInt() + 1
-        padLeft = dp(6)
-        padTop = dp(4)
-        padRight = dp(6)
-        padBottom = dp(4)
+        recomputeMetrics()
         touchSlop = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP, 8f, resources.displayMetrics
         ).toInt()
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun recomputeMetrics() {
+        paint.textSize = Theme.terminalFontSize * density
+        val fm = paint.fontMetrics
+        cellW = max(1, ceil(paint.measureText("MMMMMMMMMM") / 10f).toInt())
+        cellH = max(1, ceil(fm.descent - fm.ascent + 2f).toInt())
+        baseline = ceil(-fm.ascent).toInt() + 1
+    }
+
+    /** Apply Theme colors/font/scrollback to this live terminal without restart. */
+    fun applyTheme() {
+        setBackgroundColor(BG_COLOR)
+        recomputeMetrics()
+        var dropped = false
+        while (scrollback.size > Theme.scrollback) {
+            scrollback.removeFirst()
+            dropped = true
+        }
+        if (dropped) scrollOffset = min(scrollOffset, scrollback.size)
+        val w = width
+        val h = height
+        if (w > 0 && h > 0) {
+            val newCols = max(2, (w - padLeft - padRight) / cellW)
+            val newRows = max(2, (h - padTop - padBottom) / cellH)
+            if (newCols != cols || newRows != rows) {
+                resizeGrid(newCols, newRows)
+                if (readyFired) onResize?.invoke(cols, rows)
+            }
+        }
+        invalidate()
+    }
 
     // ------------------------- callbacks from shell -------------------------
 
@@ -227,7 +250,7 @@ class TerminalView(context: Context) : View(context) {
         repeat(count) {
             if (saveToScrollback && top == 0 && bottom == rows - 1 && !usingAlt) {
                 scrollback.addLast(grid[0].copy())
-                while (scrollback.size > MAX_SCROLLBACK) scrollback.removeFirst()
+                while (scrollback.size > Theme.scrollback) scrollback.removeFirst()
             }
             for (r in top until bottom) {
                 if (usingAlt) altGrid[r] = altGrid[r + 1] else grid[r] = grid[r + 1]
@@ -750,7 +773,8 @@ class TerminalView(context: Context) : View(context) {
     private fun colorOf(spec: Int, isFg: Boolean): Int {
         if (spec == DEFAULT_FG) return FG_COLOR
         if (spec == DEFAULT_BG) return BG_COLOR
-        if (spec in 0..255) return PALETTE[spec]
+        if (spec in 0..15) return Theme.ansi[spec]
+        if (spec in 16..255) return PALETTE[spec]
         return spec
     }
 

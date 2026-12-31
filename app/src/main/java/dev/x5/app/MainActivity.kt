@@ -42,12 +42,17 @@ class MainActivity : Activity() {
     private val workspaces = ArrayList<Workspace>()
     private var active = -1
 
+    private lateinit var rootLayout: LinearLayout
+    private lateinit var topBarView: LinearLayout
     private lateinit var chipsRow: LinearLayout
     private lateinit var statusText: TextView
     private lateinit var contentHost: FrameLayout
     private lateinit var launcherBar: LinearLayout
+    private lateinit var launcherPrompt: TextView
     private lateinit var launcherInput: EditText
+    private val barButtons = ArrayList<TextView>()
     private var launcherOpen = false
+    private var lastLayerLayoutRaw: String? = null
 
     private var ctlServer: ControlServer? = null
     private var ctlPort = 0
@@ -112,6 +117,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        EditableLayer.ensure(applicationContext)
+        val layerErrors = EditableLayer.reload(applicationContext)
+        if (layerErrors.isNotEmpty()) Log.w("X5", "layer config: ${layerErrors.joinToString("; ")}")
         forceDarkChrome()
 
         LinuxRuntime.ensureExtractedAsync(applicationContext)
@@ -152,13 +160,14 @@ class MainActivity : Activity() {
     private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(TerminalView.BG_COLOR)
+            setBackgroundColor(Theme.bg)
             fitsSystemWindows = true
         }
+        rootLayout = root
 
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF161B22.toInt())
+            setBackgroundColor(Theme.panel)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
@@ -199,13 +208,14 @@ class MainActivity : Activity() {
                 text = label
                 contentDescription = desc
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                setTextColor(0xFFE6EDF3.toInt())
+                setTextColor(Theme.fg)
                 setPadding(dp(7), dp(6), dp(7), dp(6))
                 isFocusable = false
                 isClickable = true
-                setBackgroundColor(0xFF161B22.toInt())
+                setBackgroundColor(Theme.panel)
                 setOnClickListener { action() }
             }
+            barButtons.add(tv)
             row.addView(tv)
         }
         // Touch-secondary buttons; all actions also have keyboard shortcuts.
@@ -216,12 +226,17 @@ class MainActivity : Activity() {
         addBarButton("×", "Close pane") { closeFocused() }
         addBarButton("BK", "Backup status") { showNotice(backupStatusDetail()) }
         addBarButton("AG", "Agent task status") { showNotice(agentStatusDetail()) }
+        addBarButton("LY", "Reload editable layer") {
+            val r = reloadLayerInternal()
+            showNotice(r.removePrefix("ok: "))
+        }
         addBarButton(":", "Command launcher") { openLauncher(showIme = true) }
 
+        topBarView = topBar
         topBar.addView(row)
         statusText = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            setTextColor(0xFF8B949E.toInt())
+            setTextColor(Theme.muted)
             setPadding(dp(8), dp(1), dp(8), dp(3))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -233,7 +248,7 @@ class MainActivity : Activity() {
         root.addView(topBar)
 
         contentHost = FrameLayout(this).apply {
-            setBackgroundColor(TerminalView.BG_COLOR)
+            setBackgroundColor(Theme.bg)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
             )
@@ -242,7 +257,7 @@ class MainActivity : Activity() {
         launcherBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(0xFF1F2630.toInt())
+            setBackgroundColor(Theme.raised)
             setPadding(dp(8), dp(4), dp(8), dp(4))
             visibility = View.GONE
             elevation = dp(4).toFloat()
@@ -255,20 +270,21 @@ class MainActivity : Activity() {
         val prompt = TextView(this).apply {
             text = ":"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(TerminalView.CURSOR_COLOR)
+            setTextColor(Theme.accent)
             setPadding(0, 0, dp(6), 0)
             isFocusable = false
         }
+        launcherPrompt = prompt
         launcherInput = EditText(this).apply {
             setSingleLine(true)
             hint = "term | browser URL | files [path] | tab [URL] | split dir [term|web|fm] | focus/resize/move | close | ws N|new"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(0xFFE6EDF3.toInt())
-            setHintTextColor(0xFF8B949E.toInt())
-            setHighlightColor(TerminalView.SELECTION_BG)
+            setTextColor(Theme.fg)
+            setHintTextColor(Theme.muted)
+            setHighlightColor(Theme.selection)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_GO
-            setBackgroundColor(0xFF0B0F14.toInt())
+            setBackgroundColor(Theme.bg)
             setPadding(dp(6), dp(4), dp(6), dp(4))
             isFocusable = true
             isFocusableInTouchMode = true
@@ -427,9 +443,9 @@ class MainActivity : Activity() {
             val tv = TextView(this).apply {
                 text = label
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTextColor(if (i == active) Color.WHITE else 0xFF8B949E.toInt())
+                setTextColor(if (i == active) Theme.fg else Theme.muted)
                 setBackgroundColor(
-                    if (i == active) 0xFF30363D.toInt() else 0xFF161B22.toInt()
+                    if (i == active) Theme.border else Theme.panel
                 )
                 setPadding(dp(10), dp(7), dp(10), dp(7))
                 isFocusable = false
@@ -979,6 +995,8 @@ class MainActivity : Activity() {
                 saveLayout()
                 "ok: layout saved"
             }
+            "layer" -> execLayerCommand(parts.drop(1))
+            "layout" -> execLayoutCommand(parts.drop(1))
             "state-dump" -> dumpTaskState()
             "state-restore" -> restoreTaskState()
             "backup" -> {
@@ -993,7 +1011,7 @@ class MainActivity : Activity() {
                 postStatusUpdate()
                 "ok: ${agentStatusDetail()}"
             }
-            "help" -> "ok: term | browser URL | files [path] | tab [URL] | back|forward|reload|stop|home | close-tab | split dir [term|web|fm] [URL|path] | focus|resize|move dir | close | ws N|new | save | backup | agent"
+            "help" -> "ok: term | browser URL | files [path] | tab [URL] | back|forward|reload|stop|home | close-tab | split dir [term|web|fm] [URL|path] | focus|resize|move dir | close | ws N|new | save | layer [reload|status|base|verify|edit PATH|list] | layout [list|save [NAME]|load NAME|reload] | backup | agent"
             else -> "err: unknown command: $cmd"
         }
     }
@@ -1150,11 +1168,26 @@ class MainActivity : Activity() {
         return rootObj
     }
 
+    private fun layoutText(obj: JSONObject): String = obj.toString(2) + "\n"
+
+    private fun persistLayerLayout(raw: String) {
+        try {
+            val f = EditableLayer.liveLayout(this)
+            f.parentFile?.mkdirs()
+            f.writeText(raw)
+            lastLayerLayoutRaw = raw
+        } catch (e: Exception) {
+            Log.w("X5", "layer layout write failed: ${e.message}")
+        }
+    }
+
     private fun saveLayout() {
         if (restoring) return
         if (workspaces.isEmpty()) return
         try {
             val rootObj = buildLayoutJson() ?: return
+            val pretty = layoutText(rootObj)
+            persistLayerLayout(pretty)
             getSharedPreferences(PREFS, MODE_PRIVATE)
                 .edit()
                 .putString(KEY_LAYOUT, rootObj.toString())
@@ -1178,8 +1211,20 @@ class MainActivity : Activity() {
     }
 
     private fun restoreLayout(): Boolean {
-        val raw = getSharedPreferences(PREFS, MODE_PRIVATE)
-            .getString(KEY_LAYOUT, null) ?: return false
+        val layerFile = EditableLayer.liveLayout(this)
+        var fromLayer = false
+        var raw: String? = null
+        if (layerFile.isFile) {
+            try {
+                raw = layerFile.readText()
+                fromLayer = true
+            } catch (_: Exception) {
+            }
+        }
+        if (raw == null) {
+            raw = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_LAYOUT, null)
+        }
+        if (raw == null) return false
         return try {
             val parsed = parseLayoutSpecs(raw) ?: return false
             for ((node, focusIdx) in parsed.first) {
@@ -1189,11 +1234,167 @@ class MainActivity : Activity() {
             activateWorkspace(active, requestView = true, persist = false)
             rebuildChips()
             postStatusUpdate()
+            if (fromLayer) {
+                lastLayerLayoutRaw = raw
+            } else {
+                // Migrate pre-Phase-10 layout into the editable layer.
+                persistLayerLayout(layoutText(buildLayoutJson() ?: return true))
+            }
             true
         } catch (e: Exception) {
             Log.w("X5", "restoreLayout failed: ${e.message}")
             clearWorkspaces()
             false
+        }
+    }
+
+    private fun applyLayoutRaw(raw: String, persist: Boolean): String {
+        val parsed = try {
+            parseLayoutSpecs(raw)
+        } catch (e: Exception) {
+            return "err: invalid layout JSON: ${e.message}"
+        } ?: return "err: invalid layout JSON (need workspaces[].root)"
+        clearWorkspaces()
+        for ((node, focusIdx) in parsed.first) {
+            addWorkspace(node, focusIdx)
+        }
+        active = parsed.second.coerceIn(0, workspaces.size - 1)
+        activateWorkspace(active, requestView = true, persist = false)
+        rebuildChips()
+        postStatusUpdate()
+        if (persist) saveLayout() else lastLayerLayoutRaw = raw
+        return "ok: layout applied (${workspaces.size} workspace${if (workspaces.size == 1) "" else "s"})"
+    }
+
+    // ------------------------- Phase 10 editable layer -------------------------
+
+    private fun applyThemeToChrome() {
+        rootLayout.setBackgroundColor(Theme.bg)
+        topBarView.setBackgroundColor(Theme.panel)
+        statusText.setTextColor(Theme.muted)
+        contentHost.setBackgroundColor(Theme.bg)
+        launcherBar.setBackgroundColor(Theme.raised)
+        launcherPrompt.setTextColor(Theme.accent)
+        launcherInput.setTextColor(Theme.fg)
+        launcherInput.setHintTextColor(Theme.muted)
+        launcherInput.setHighlightColor(Theme.selection)
+        launcherInput.setBackgroundColor(Theme.bg)
+        for (b in barButtons) {
+            b.setTextColor(Theme.fg)
+            b.setBackgroundColor(Theme.panel)
+        }
+        for (ws in workspaces) {
+            ws.container.applyTheme()
+        }
+        forceDarkChrome()
+        rebuildChips()
+        statusText.invalidate()
+    }
+
+    private fun reloadLayerInternal(): String {
+        val errors = EditableLayer.reload(applicationContext)
+        var layoutNote = "unchanged"
+        var layoutApplied = false
+        val lf = EditableLayer.liveLayout(this)
+        if (lf.isFile) {
+            val raw = try {
+                lf.readText()
+            } catch (_: Exception) {
+                null
+            }
+            if (raw != null && raw != lastLayerLayoutRaw) {
+                val r = applyLayoutRaw(raw, persist = false)
+                if (r.startsWith("ok")) {
+                    lastLayerLayoutRaw = raw
+                    layoutApplied = true
+                    layoutNote = "applied"
+                } else {
+                    layoutNote = r.removePrefix("err: ")
+                }
+            }
+        }
+        applyThemeToChrome()
+        val errText = if (errors.isEmpty()) "config=ok" else
+            "errors=${errors.size} (${errors.joinToString("; ")})"
+        val r = EditableLayer.revision
+        val layoutDesc = if (layoutApplied) "layout=applied" else "layout=$layoutNote"
+        return "ok: layer r$r $errText $layoutDesc (theme, terminal, browser, files, shell rc)"
+    }
+
+    private fun execLayerCommand(args: List<String>): String {
+        val sub = args.firstOrNull()?.lowercase().orEmpty()
+        val rest = args.drop(1)
+        return when (sub) {
+            "" , "status" -> "ok: ${EditableLayer.statusLine(this)}; ${EditableLayer.editableParts(this)}"
+            "reload" -> reloadLayerInternal()
+            "base" -> "ok: ${EditableLayer.baseInfo(this)}"
+            "verify" -> "ok: ${EditableLayer.verifyBase(this)}"
+            "list" -> "ok: ${EditableLayer.editableParts(this)}"
+            "edit", "path" -> {
+                val rel = rest.joinToString(" ").trim()
+                if (rel.isEmpty()) {
+                    "ok: ${EditableLayer.dir(this).absolutePath}"
+                } else {
+                    val f = EditableLayer.resolveEditable(this, rel)
+                        ?: return "err: path escapes editable layer; base is locked"
+                    if (!f.exists() && f.parentFile?.exists() != true) {
+                        return "err: no such layer part: $rel"
+                    }
+                    "ok: ${f.absolutePath}"
+                }
+            }
+            else -> "err: layer [status|reload|base|verify|list|edit REL]"
+        }
+    }
+
+    private fun execLayoutCommand(args: List<String>): String {
+        val sub = args.firstOrNull()?.lowercase().orEmpty()
+        val rest = args.drop(1)
+        return when (sub) {
+            "", "list" -> {
+                val names = EditableLayer.layoutsDir(this).listFiles()
+                    ?.filter { it.isFile && it.name.endsWith(".json") }
+                    ?.map { it.name.removeSuffix(".json") }
+                    ?.sorted()
+                    .orEmpty()
+                "ok: layouts: ${names.joinToString(" ") { it.ifEmpty { "live" } }} (live=${EditableLayer.liveLayout(this).absolutePath})"
+            }
+            "save" -> {
+                val obj = buildLayoutJson() ?: return "err: no layout"
+                val name = rest.firstOrNull()?.trim().orEmpty()
+                if (name.isEmpty()) {
+                    persistLayerLayout(layoutText(obj))
+                    "ok: saved ${EditableLayer.liveLayout(this).absolutePath}"
+                } else {
+                    if (!name.matches(Regex("[A-Za-z0-9_-]{1,40}"))) {
+                        return "err: layout name must be letters/digits/_/-"
+                    }
+                    val f = EditableLayer.resolveEditable(this, "layouts/$name.json")
+                        ?: return "err: invalid layout path"
+                    f.parentFile?.mkdirs()
+                    f.writeText(layoutText(obj))
+                    "ok: saved preset $name (${f.absolutePath})"
+                }
+            }
+            "load" -> {
+                val name = rest.firstOrNull()?.trim().orEmpty()
+                if (name.isEmpty()) return "err: layout load NAME"
+                if (!name.matches(Regex("[A-Za-z0-9_-]{1,40}"))) {
+                    return "err: layout name must be letters/digits/_/-"
+                }
+                val f = EditableLayer.resolveEditable(this, "layouts/$name.json")
+                    ?: return "err: invalid layout path"
+                if (!f.isFile) return "err: no layout preset: $name"
+                applyLayoutRaw(f.readText(), persist = true)
+            }
+            "reload" -> {
+                val f = EditableLayer.liveLayout(this)
+                if (!f.isFile) return "err: no layer layout.json"
+                val r = applyLayoutRaw(f.readText(), persist = false)
+                if (r.startsWith("ok")) lastLayerLayoutRaw = f.readText()
+                r
+            }
+            else -> "err: layout [list|save [NAME]|load NAME|reload]"
         }
     }
 

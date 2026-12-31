@@ -948,3 +948,82 @@ RAM); low-end Android 8–11 first-test hardware remains unavailable. Details:
   heredocs.
 - Next: Phase 10 full customization.
 
+### Phase 10 results (2026-12-31, host + TB330FU)
+
+Status: **done** on the available arm64 tablet (Lenovo TB330FU, Android 14,
+8 GB RAM) and host tests. Build: `0.10.0-phase10` (versionCode 11),
+`arm64-v8a` only, `minSdk 26`, `targetSdk 35`. Details:
+`docs/phase10-report.md`, `docs/user-help.md`; screenshots
+`docs/screenshots/phase10-*.png`.
+
+- Architecture: immutable read-only APK/native libraries as base plus an
+  editable layer at `files/linux-home/.x5/layer` (guest `/root/.x5/layer`,
+  `$X5_LAYER_DIR`). Defaults are seeded on first launch; no AndroidX or
+  third-party dependencies were added. Base manifest
+  `files/x5-base.lock.json` records SHA-256 for the APK and 10 native
+  libraries (11 entries), is rewritten with owner write on app upgrade
+  then made read-only, and is checked by `x5 layer verify`/`base`.
+  `X5_BASE_LOCKED=1` is exported to native and guest shells.
+- Editable layer files:
+  - `theme.json` — 12 `#RRGGBB` colors (`bg`, `fg`, `cursor`, `selection`,
+    `top_bar`, `panel`, `panel_alt`, `raised`, `border`, `muted`, `accent`,
+    `warn`) applied live to terminal, top bar, workspace chips, launcher,
+    pane borders, browser chrome and file manager chrome.
+  - `terminal.json` — `font_size` (8–32), `scrollback` (100–10000) and
+    optional 16-color `palette`; `TerminalView.applyTheme()` recomputes cell
+    metrics, resizes live channels, trims scrollback and repaints.
+  - `layout.json` + `layouts/*.json` — live tiling layout is primary
+    persisted layout (migrating pre-Phase-10 SharedPreferences layout);
+    presets `single`, `dev`; `x5 layout list|save [NAME]|load NAME|reload`.
+    Layout reload applies the new workspace tree live.
+  - `browser.json` — search template (`{q}`), home URL, user agent;
+    applied to live WebViews/tabs.
+  - `files.json` — `show_hidden`, `start_path`.
+  - `shell/rc.sh` — sourced by `x5sh` at start, auto-reloaded when mtime/
+    size changes before prompts, or immediately by `layer reload`;
+    `shell/guest-rc.sh` used as interactive Alpine `ENV`.
+  - `bin/` — executable POSIX-sh scripts (run via `/system/bin/sh`) or
+    native ELF binaries, first on native PATH and guest
+    `/root/.x5/layer/bin`; overrides core/applet/backup/fm/linux dispatch.
+- Shell additions: `alias`/`unalias` builtins with word expansion,
+  `layer` builtin (`status|reload|edit REL|path|list|base|verify|help`)
+  using the existing loopback control channel, and layer-bin resolution.
+- App controls/UI: `x5 layer [status|reload|base|verify|list|edit REL]`
+  and `x5 layout [list|save [NAME]|load NAME|reload]`; top-bar `LY` button
+  reloads the layer; `x5 layer edit` and `layer edit` enforce canonical
+  path confinement and reject `..`/absolute escapes with
+  `path escapes editable layer; base is locked`; reload reports config
+  errors without stopping X5.
+- Tests: `scripts/test-layer.sh` checks default JSON templates, rc env +
+  aliases, layer bin scripts and tool override, runtime alias builtin,
+  path confinement/base-lock guard, and interactive live rc auto-reload;
+  wired into `scripts/verify-release.sh --tests` alongside `cargo test
+  --workspace`; PASS. Fixed `verify-release.sh` aapt2 `head` SIGPIPE under
+  `pipefail`.
+- Device verification (TB330FU, release, upgraded from Phase 9): `x5 layer
+  status` shows paths, `x5 layer verify` reports `base: locked and verified
+  (11 immutable entries)`; `x5 layer edit ../escape` rejected; wrote
+  `theme.json` from the X5 terminal and `x5 layer reload` changed the
+  live theme (same app pid); added alias to `shell/rc.sh` and
+  `layer reload`/auto-reload applied it (`p10` printed `phase10-alias-ok`)
+  and seeded `x5-example` ran from layer `bin/`; wrote a 2-pane horizontal
+  `layout.json` and `x5 layer reload` applied it live (same pid 29375);
+  `x5 layout save p10split`/`load single`/`load p10split` worked;
+  force-stop/relaunch restored custom theme + 2-pane layout + alias and
+  base still verified.
+- Exit criteria: theme, shell command and pane layout changes made inside
+  X5 showed after reload; X5 stayed running during edits (pid unchanged for
+  theme/shell/layout reloads); base cannot be changed from the editable
+  layer (OS read-only APK + manifest verify + path confinement).
+- Measurements (release): APK **5,535,576 B** (SHA-256
+  `de398df1d12cd38fea24b7e0855e059c267c9b77b1650586ae274df29c563031`,
+  +16,804 B over Phase 9); `classes.dex` 197,144 B raw / 96,471 B deflated;
+  cold start 320/332/340 ms (median **332 ms**, restored 2-pane custom
+  layout); PSS **27,811 kB** / RSS **133,908 kB**.
+- Open/deferred: optional on-device full-source editing and on-device
+  Android SDK/Rust/JDK rebuild/install flow is not implemented; compiled
+  Kotlin/Rust source remains part of the host-built APK base. Low-end
+  Android 8–11 device matrix and battery profiling remain open from Phase
+  9. Layout reload rebuilds panes (old pane processes close); theme/config/
+  shell reloads keep shells running.
+- Next: Phase 11 snapshots and self-heal.

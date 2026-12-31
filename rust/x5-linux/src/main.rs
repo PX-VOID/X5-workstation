@@ -28,7 +28,7 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
-const GUEST_PATH: &str = "/root/.x5/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+const GUEST_PATH: &str = "/root/.x5/layer/bin:/root/.x5/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
 fn die(msg: &str) -> ! {
     let _ = writeln!(io::stderr(), "x5linux: {}", msg);
@@ -166,11 +166,18 @@ fn build_command(args: &[String]) -> Command {
         .arg("SHELL=/bin/sh")
         .arg("X5_AGENT_HOME=/root/.x5/agents")
         .arg("X5_HARNESS_HOME=/root/.x5/harnesses")
+        .arg("X5_LAYER_DIR=/root/.x5/layer")
+        .arg("X5_BASE_LOCKED=1")
         .arg("XDG_CONFIG_HOME=/root/.config")
         .arg("XDG_CACHE_HOME=/root/.cache")
         .arg("XDG_DATA_HOME=/root/.local/share")
         .arg("XDG_STATE_HOME=/root/.local/state")
         .arg(format!("X5_HARNESS={}", harness));
+    if !linux_home.as_os_str().is_empty()
+        && linux_home.join(".x5/layer/shell/guest-rc.sh").is_file()
+    {
+        cmd.arg("ENV=/root/.x5/layer/shell/guest-rc.sh");
+    }
 
     if args.is_empty() || args[0] == "--shell" {
         cmd.arg("/bin/sh");

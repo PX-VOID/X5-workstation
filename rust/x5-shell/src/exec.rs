@@ -81,7 +81,8 @@ const LINUX_TOOLS: &[&str] = &[
 
 const BUILTINS: &[&str] = &[
     "cd", "pwd", "export", "unset", "exit", "echo", "test", "[", "true", "false", ".", "source",
-    "set", "shift", "read", "jobs", "fg", "bg", "wait", ":", "type", "x5",
+    "set", "shift", "read", "jobs", "fg", "bg", "wait", ":", "type", "x5", "alias", "unalias",
+    "layer",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -115,6 +116,8 @@ pub struct Shell {
     pub errexit: bool,
     pub jobs: Vec<Job>,
     pub next_job_id: i32,
+    pub aliases: HashMap<String, String>,
+    pub rc_sig: Option<String>,
 }
 
 impl ShellEnv for Shell {
@@ -202,6 +205,8 @@ impl Shell {
             errexit: false,
             jobs: Vec::new(),
             next_job_id: 1,
+            aliases: HashMap::new(),
+            rc_sig: None,
         }
     }
 
@@ -778,6 +783,44 @@ impl Shell {
             let mut fields = expand_word(self, raw);
             args.append(&mut fields);
         }
+        // Alias expansion (editable-layer shell rc).
+        if !args.is_empty() && !self.aliases.is_empty() {
+            let mut seen: HashSet<String> = HashSet::new();
+            let mut guard = 0;
+            while guard < 16 {
+                guard += 1;
+                let first = args[0].clone();
+                if !seen.insert(first.clone()) {
+                    break;
+                }
+                let val = match self.aliases.get(&first) {
+                    Some(v) => v.clone(),
+                    None => break,
+                };
+                let parsed = match parse(&val) {
+                    Ok(c) => c,
+                    Err(_) => break,
+                };
+                let simple = match parsed {
+                    Command::Simple(sc)
+                        if sc.assignments.is_empty() && sc.redirects.is_empty() =>
+                    {
+                        sc
+                    }
+                    _ => break,
+                };
+                let mut words: Vec<String> = Vec::new();
+                for w in &simple.words {
+                    words.extend(expand_word(self, w));
+                }
+                if words.is_empty() {
+                    break;
+                }
+                words.extend(args.drain(1..));
+                args = words;
+            }
+        }
+
         // Expand redirects.
         let reds = match self.expand_redirects(&sc.redirects) {
             Ok(r) => r,
@@ -839,8 +882,12 @@ impl Shell {
             return st;
         }
 
-        // External command: shell built-in applets first, then x5fm, then PATH.
-        let (path, argv): (String, Vec<String>) = if x5_backup {
+        // External command: editable layer bin overrides, then applets,
+        // x5fm/backup/agent/linux tools, then PATH.
+        let layer_override = self.find_layer_bin(&name);
+        let (path, argv): (String, Vec<String>) = if let Some(lp) = layer_override {
+            self.wrap_layer_script(&lp, &cmd_args)
+        } else if x5_backup {
             let bk = self.vars.get("X5_BACKUP_BIN").cloned().unwrap_or_default();
             let mut a = vec![bk.clone()];
             if cmd_args.first().map(|s| s.as_str()) == Some("sync") {
@@ -909,10 +956,20 @@ impl Shell {
             }
             (linux, a)
         } else if name.contains('/') {
-            (name.clone(), args.clone())
+            if self.is_layer_bin_path(&name) {
+                self.wrap_layer_script(&name, &cmd_args)
+            } else {
+                (name.clone(), args.clone())
+            }
         } else {
             match self.find_in_path(&name) {
-                Some(p) => (p, args.clone()),
+                Some(p) => {
+                    if self.is_layer_bin_path(&p) {
+                        self.wrap_layer_script(&p, &cmd_args)
+                    } else {
+                        (p, args.clone())
+                    }
+                }
                 None => {
                     let linux_bin = self.vars.get("X5_LINUX_BIN").cloned().unwrap_or_default();
                     if !linux_bin.is_empty() {
@@ -930,6 +987,99 @@ impl Shell {
         let extra_env: Vec<(String, String)> = assigns.clone();
         let env = self.build_env(&extra_env);
         self.spawn_external(&name, &path, &argv, &env, &reds, self.interactive && self.tty_fd >= 0)
+    }
+
+    fn layer_bin_dir(&self) -> Option<PathBuf> {
+        self.vars
+            .get("X5_LAYER_DIR")
+            .filter(|v| !v.is_empty())
+            .map(|d| Path::new(d).join("bin"))
+    }
+
+    fn find_layer_bin(&self, name: &str) -> Option<String> {
+        if name.contains('/') {
+            return None;
+        }
+        let dir = self.layer_bin_dir()?;
+        let p = dir.join(name);
+        let meta = fs::metadata(&p).ok()?;
+        if meta.is_file() && (meta.permissions().mode() & 0o111 != 0) {
+            Some(p.to_string_lossy().into_owned())
+        } else {
+            None
+        }
+    }
+
+    fn is_layer_bin_path(&self, path: &str) -> bool {
+        let dir = match self.layer_bin_dir() {
+            Some(d) => d,
+            None => return false,
+        };
+        let p = Path::new(path);
+        let canon_dir = fs::canonicalize(&dir).unwrap_or(dir);
+        let canon_path = fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        canon_path.starts_with(&canon_dir)
+    }
+
+    fn wrap_layer_script(&self, path: &str, cmd_args: &[String]) -> (String, Vec<String>) {
+        let mut magic = [0u8; 4];
+        let is_elf = fs::File::open(path)
+            .and_then(|mut f| {
+                use std::io::Read;
+                f.read_exact(&mut magic).map(|_| magic == *b"\x7fELF")
+            })
+            .unwrap_or(false);
+        if is_elf {
+            let mut argv = vec![path.to_string()];
+            argv.extend(cmd_args.iter().cloned());
+            return (path.to_string(), argv);
+        }
+        let interp = if Path::new("/system/bin/sh").exists() {
+            "/system/bin/sh"
+        } else {
+            "/bin/sh"
+        };
+        let mut argv = vec![interp.to_string(), path.to_string()];
+        argv.extend(cmd_args.iter().cloned());
+        (interp.to_string(), argv)
+    }
+
+    pub fn layer_dir(&self) -> Option<String> {
+        self.vars
+            .get("X5_LAYER_DIR")
+            .filter(|v| !v.is_empty())
+            .cloned()
+    }
+
+    pub fn reload_layer_rc(&mut self) -> bool {
+        let dir = match self.layer_dir() {
+            Some(d) => d,
+            None => return false,
+        };
+        let rc = Path::new(&dir).join("shell").join("rc.sh");
+        let meta = match fs::metadata(&rc) {
+            Ok(m) => m,
+            Err(_) => return false,
+        };
+        let sig = format!("{:?}:{}", meta.modified().ok(), meta.len());
+        if self.rc_sig.as_deref() == Some(sig.as_str()) {
+            return false;
+        }
+        self.rc_sig = Some(sig);
+        let src = match fs::read_to_string(&rc) {
+            Ok(s) => s,
+            Err(e) => {
+                write_fd(2, &format!("x5sh: layer rc: {}\n", e));
+                return false;
+            }
+        };
+        let saved_pos = self.positional.clone();
+        let saved_name = self.script_name.clone();
+        self.script_name = rc.to_string_lossy().into_owned();
+        let _ = self.run_source(&src);
+        self.positional = saved_pos;
+        self.script_name = saved_name;
+        true
     }
 
     fn find_in_path(&self, name: &str) -> Option<String> {
@@ -1199,6 +1349,9 @@ impl Shell {
             "bg" => self.builtin_bg(args),
             "wait" => self.builtin_wait(args),
             "x5" => self.builtin_x5(args),
+            "alias" => self.builtin_alias(args),
+            "unalias" => self.builtin_unalias(args),
+            "layer" => self.builtin_layer(args),
             "type" => {
                 for a in args {
                     if is_builtin(a) {
@@ -1218,7 +1371,7 @@ impl Shell {
         }
     }
 
-    fn builtin_x5(&mut self, args: &[String]) -> i32 {
+    fn send_control(&mut self, args: &[String]) -> i32 {
         use std::io::{Read, Write};
         let port = match self
             .vars
@@ -1231,10 +1384,6 @@ impl Shell {
                 return 1;
             }
         };
-        if args.is_empty() {
-            write_fd(2, "x5: usage: x5 <command> [args...]  (e.g. x5 split right, x5 open browser, x5 backup status)\n");
-            return 2;
-        }
         let token = self
             .vars
             .get("X5_CTL_TOKEN")
@@ -1256,7 +1405,7 @@ impl Shell {
         }
         let _ = stream.flush();
         let mut buf: Vec<u8> = Vec::new();
-        let mut tmp = [0u8; 512];
+        let mut tmp = [0u8; 1024];
         loop {
             match stream.read(&mut tmp) {
                 Ok(0) => break,
@@ -1281,6 +1430,128 @@ impl Shell {
             let text = line.strip_prefix("err:").unwrap_or(line).trim();
             write_fd(2, &format!("{}\n", if text.is_empty() { "x5: no response" } else { text }));
             1
+        }
+    }
+
+    fn builtin_x5(&mut self, args: &[String]) -> i32 {
+        if args.is_empty() {
+            write_fd(2, "x5: usage: x5 <command> [args...]  (e.g. x5 split right, x5 open browser, x5 layer reload)\n");
+            return 2;
+        }
+        self.send_control(args)
+    }
+
+    fn builtin_alias(&mut self, args: &[String]) -> i32 {
+        if args.is_empty() {
+            let mut names: Vec<&String> = self.aliases.keys().collect();
+            names.sort();
+            for name in names {
+                if let Some(v) = self.aliases.get(name) {
+                    write_fd(1, &format!("{}='{}'\n", name, v));
+                }
+            }
+            return 0;
+        }
+        let mut status = 0;
+        for a in args {
+            if let Some(eq) = a.find('=') {
+                let name = &a[..eq];
+                let val = &a[eq + 1..];
+                if name.is_empty() || name.contains('/') {
+                    write_fd(2, &format!("alias: invalid name: {}\n", name));
+                    status = 1;
+                } else {
+                    self.aliases.insert(name.to_string(), val.to_string());
+                }
+            } else if let Some(v) = self.aliases.get(a) {
+                write_fd(1, &format!("{}='{}'\n", a, v));
+            } else {
+                write_fd(2, &format!("alias: {}: not found\n", a));
+                status = 1;
+            }
+        }
+        status
+    }
+
+    fn builtin_unalias(&mut self, args: &[String]) -> i32 {
+        if args.is_empty() {
+            write_fd(2, "unalias: usage: unalias name ... | -a\n");
+            return 2;
+        }
+        let mut status = 0;
+        for a in args {
+            if a == "-a" {
+                self.aliases.clear();
+            } else if self.aliases.remove(a).is_none() {
+                write_fd(2, &format!("unalias: {}: not found\n", a));
+                status = 1;
+            }
+        }
+        status
+    }
+
+    fn builtin_layer(&mut self, args: &[String]) -> i32 {
+        let dir = match self.layer_dir() {
+            Some(d) => d,
+            None => {
+                write_fd(2, "layer: X5_LAYER_DIR is not set\n");
+                return 1;
+            }
+        };
+        let sub = args
+            .first()
+            .map(|s| s.to_ascii_lowercase())
+            .unwrap_or_else(|| "status".to_string());
+        let rest = if args.len() > 1 { &args[1..] } else { &[] };
+        match sub.as_str() {
+            "reload" => {
+                let mut words = vec!["layer".to_string(), "reload".to_string()];
+                words.extend(rest.iter().cloned());
+                let st = self.send_control(&words);
+                self.rc_sig = None;
+                let rc_loaded = self.reload_layer_rc();
+                if rc_loaded {
+                    write_fd(1, "layer: shell rc reloaded\n");
+                } else if st == 0 {
+                    write_fd(1, "layer: shell rc unchanged or missing\n");
+                }
+                st
+            }
+            "edit" | "path" | "dir" => {
+                let rel = rest.join(" ");
+                if rel.trim().is_empty() {
+                    write_fd(1, &format!("{}\n", dir));
+                    return 0;
+                }
+                let p = Path::new(&dir);
+                let target = Path::new(&rel);
+                if target.is_absolute()
+                    || target
+                        .components()
+                        .any(|c| matches!(c, std::path::Component::ParentDir))
+                {
+                    write_fd(2, "layer: path escapes editable layer; base is locked\n");
+                    return 1;
+                }
+                write_fd(1, &format!("{}\n", p.join(target).display()));
+                0
+            }
+            "status" | "list" | "base" | "verify" | "help" => {
+                if sub == "help" {
+                    write_fd(
+                        1,
+                        "layer [status|reload|edit REL|path|list|base|verify]\n",
+                    );
+                    return 0;
+                }
+                let mut words = vec!["layer".to_string(), sub.clone()];
+                words.extend(rest.iter().cloned());
+                self.send_control(&words)
+            }
+            _ => {
+                write_fd(2, &format!("layer: unknown command: {}\n", sub));
+                2
+            }
         }
     }
 

@@ -74,7 +74,10 @@ fi
 ok "no test libs, harness binaries or non-arm64 libs"
 
 if AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1) && [ -n "$AAPT2" ]; then
-    BADGING=$("$AAPT2" dump badging "$APK" | head -5)
+    # Capture full output first: piping aapt2 to `head` under pipefail can
+    # return 141 (SIGPIPE) depending on output size.
+    BADGING=$("$AAPT2" dump badging "$APK")
+    BADGING=$(sed -n '1,5p' <<<"$BADGING")
     echo "$BADGING"
     PKG=$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<<"$BADGING")
     VCODE=$(sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" <<<"$BADGING")
@@ -93,6 +96,9 @@ if [ "$RUN_TESTS" = 1 ]; then
     TARGET_DIR="${TMPDIR:-/tmp}/x5-host-test"
     (cd "$X5_ROOT/rust" && CARGO_TARGET_DIR="$TARGET_DIR" cargo test --workspace --quiet)
     ok "cargo test --workspace passed"
+    echo "--- host layer integration tests ---"
+    "$X5_ROOT/scripts/test-layer.sh"
+    ok "layer host tests passed"
 fi
 
 if [ "$RUN_DEVICE" = 1 ]; then

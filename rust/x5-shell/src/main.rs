@@ -539,10 +539,14 @@ fn read_edited_line(prompt: &str, tty: &Tty, history: &mut History) -> ReadResul
 fn interactive_loop(mut shell: Shell) -> i32 {
     shell.setup_interactive_tty();
     shell.reap_and_prompt_jobs();
+    shell.reload_layer_rc();
     let tty = Tty::capture();
     let mut history = load_history(&shell);
     let mut buf = String::new();
     loop {
+        if shell.reload_layer_rc() {
+            write_fd(1, "x5: layer rc reloaded\n");
+        }
         let prompt = if buf.is_empty() { "$ " } else { "> " };
         let result = match &tty {
             Some(t) => read_edited_line(prompt, t, &mut history),
@@ -605,6 +609,7 @@ fn main() {
         let cmd = rest.get(1).cloned().unwrap_or_default();
         let mut shell = Shell::new(false);
         shell.setup_noninteractive();
+        shell.reload_layer_rc();
         if rest.len() > 2 {
             shell.script_name = rest[2].clone();
             shell.positional = rest[3..].to_vec();
@@ -614,6 +619,7 @@ fn main() {
     } else if let Some(script_path) = rest.first() {
         let mut shell = Shell::new(false);
         shell.setup_noninteractive();
+        shell.reload_layer_rc();
         shell.script_name = script_path.clone();
         shell.positional = rest[1..].to_vec();
         let src = match std::fs::read_to_string(script_path) {

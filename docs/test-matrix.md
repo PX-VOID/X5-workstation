@@ -278,3 +278,42 @@ limit/resume/CPU smoke tests.
 - Not checked: low-end Android 8+ arm64 device; harness conversation
   checkpointing beyond `--session`/`resume-argv`; Luna binary (adapter/stub
   only).
+
+## Lenovo TB330FU Phase 10 results (2026-12-31)
+
+Tested on release `0.10.0-phase10` (arm64-v8a, Android 14, 8 GB RAM,
+versionCode 11), upgraded over Phase 9, plus host `cargo test --workspace`,
+`scripts/test-layer.sh` and `scripts/verify-release.sh --tests` (all PASS).
+
+- Editable layer seeded under `linux-home/.x5/layer`; `x5 layer status` lists
+  theme/terminal/layout/layouts/browser/files/shell/tools paths.
+- Base lock: `x5 layer verify` → `base: locked and verified (11 immutable
+  entries)`; `x5 layer base` reports read-only APK + manifest path;
+  `x5 layer edit ../escape` → `path escapes editable layer; base is locked`.
+- Theme edited from X5 terminal (`theme.json` bg `#102030`, accent
+  `#FF8800`) + `x5 layer reload` applied live without restart
+  (`phase10-theme-reload.png`).
+- Shell rc alias added from X5 terminal; prompt auto-reload printed
+  `x5: layer rc reloaded` and `layer reload` returned `layer: shell rc
+  reloaded`; alias `p10` printed `phase10-alias-ok`; seeded layer
+  `bin/x5-example` ran from PATH (`phase10-shell-reload.png`).
+- Layout edited from X5 terminal (`layout.json`, 2 horizontal terminal
+  panes) + `x5 layer reload` applied live with same PID 29375; status
+  `panes 2`; `x5 layout list/save p10split/load single/load p10split`
+  worked (`phase10-layout-reload.png`).
+- Force-stop/relaunch restored edited theme, 2-pane layout, alias `p10`
+  and base verification (`phase10-restart.png`).
+- Host tests cover default JSON templates, rc env/aliases, layer bin
+  script/tool override, runtime alias builtin, path confinement and
+  interactive live rc auto-reload.
+- Release measurements: APK 5,535,576 B (SHA-256
+  `de398df1d12cd38fea24b7e0855e059c267c9b77b1650586ae274df29c563031`),
+  `classes.dex` 197,144 B raw / 96,471 B deflated, 10 native libs; cold
+  start 320/332/340 ms (median 332 ms, restored 2-pane custom theme);
+  PSS 27,811 kB / RSS 133,908 kB.
+- Screenshots: `phase10-theme-reload.png`, `phase10-shell-reload.png`,
+  `phase10-layout-reload.png`, `phase10-base-lock.png`,
+  `phase10-restart.png`.
+- Not checked / deferred: optional on-device full-source edit + SDK/Rust/JDK
+  rebuild/install flow (not implemented; compiled Kotlin/Rust source is
+  host-built base); low-end Android 8–11 arm64 devices; battery profiling.

@@ -34,22 +34,33 @@ class PaneContainer(
     private val borderWidth = dp(1.5f).coerceAtLeast(1)
 
     private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF30363D.toInt()
+        color = Theme.border
         style = Paint.Style.FILL
     }
     private val dragPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = TerminalView.CURSOR_COLOR
+        color = Theme.cursor
         style = Paint.Style.FILL
     }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = TerminalView.CURSOR_COLOR
+        color = Theme.accent
         style = Paint.Style.STROKE
         strokeWidth = borderWidth.toFloat()
     }
     private val dimBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF21262D.toInt()
+        color = Theme.border
         style = Paint.Style.STROKE
         strokeWidth = 1f
+    }
+
+    /** Refresh chrome paints and all panes from the editable-layer theme. */
+    fun applyTheme() {
+        setBackgroundColor(Theme.bg)
+        dividerPaint.color = Theme.border
+        dragPaint.color = Theme.cursor
+        borderPaint.color = Theme.accent
+        dimBorderPaint.color = Theme.border
+        for (p in Layout.leaves(root)) p.applyLayerConfig()
+        invalidate()
     }
 
     private var draggingSplit: LayoutNode.Split? = null

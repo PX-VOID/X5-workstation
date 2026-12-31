@@ -72,7 +72,9 @@ History is saved per terminal pane and restored with the workspace.
 - POSIX sh features: pipes, `&& || ; &`, redirection, variables, `$( )`,
   arithmetic, globbing, `for`, `while`, `if`, `{ }`, `( )`.
 - Built-ins: `cd pwd export unset exit echo test [ true false . source set
-  shift read jobs fg bg wait : type x5`.
+  shift read jobs fg bg wait : type x5 alias unalias layer`.
+- `alias`, `unalias`, and `layer` are also available for editable-layer
+  shell commands (see Customizing X5 below).
 - Core commands: `ls cat cp mv rm mkdir touch echo grep find head tail wc
   chmod true false sleep env` (native Rust, always available).
 - Full reference: [`docs/commands-minimal.md`](commands-minimal.md).
@@ -92,6 +94,8 @@ x5 move next             # swap/move pane
 x5 close                 # close focused pane
 x5 workspace new         # create/switch workspace (x5 ws 2)
 x5 save                  # save layout now
+x5 layer status|reload|base|verify|edit REL|list
+x5 layout list|save [NAME]|load NAME|reload
 ```
 
 Browser commands from a shell or launcher: `tab`, `back`, `forward`,
@@ -232,7 +236,102 @@ x5agent resume all                   # also runs automatically on app start
   (`X5_AGENT_GRACE_SEC`), then `SIGKILL`. Limits sample `/proc` once per
   second; short spikes can overshoot. No `RLIMIT_AS` is set.
 
-## 9. Files and folders X5 uses
+## 9. Customizing X5 (editable layer)
+
+X5 keeps a small immutable **base** (the installed APK, resources, and
+native libraries) and an editable **layer** that you can change while X5
+is running. Edits are confined to the layer; the base cannot be changed
+from the layer.
+
+The layer directory is `files/linux-home/.x5/layer` on the host side,
+which is `/root/.x5/layer` inside the Alpine guest and `$X5_LAYER_DIR` in
+the X5 shell. X5 creates valid defaults on first launch. Edit files in any
+terminal pane (for example `nano "$X5_LAYER_DIR/theme.json"` or `cat`) and
+reload without closing X5.
+
+### Edit-and-reload commands
+
+```sh
+x5 layer status                 # revision, config errors, all layer paths
+x5 layer reload                 # reload theme/config + layout.json + shell rc
+layer status                    # shell builtin: app layer status
+layer reload                    # reload app layer and shell rc immediately
+x5 layer list                   # list editable parts and paths
+x5 layer edit theme.json        # print resolved path inside the layer
+x5 layer base | verify          # inspect/verify immutable APK base lock
+x5 layout list                  # show presets + live layout path
+x5 layout save [NAME]           # save current layout live or as preset NAME
+x5 layout load NAME             # apply preset layouts/NAME.json
+x5 layout reload                # re-apply layer/layout.json
+```
+
+You can also tap **LY** in the top bar (same as `x5 layer reload`). After
+`x5 layer reload`, a short result appears (for example `layer r2
+config=ok layout=unchanged`). Invalid JSON or colors are reported as
+errors and X5 keeps the default/previous usable value; X5 stays running.
+
+### What each editable part controls
+
+| Part | File under `$X5_LAYER_DIR` | Reload behavior |
+|---|---|---|
+| Theme / colors | `theme.json` | Applies live to terminal, top bar, chips, launcher, pane borders, browser and file manager chrome |
+| Terminal view | `terminal.json` | `font_size` (8–32), `scrollback` (100–10000), optional 16-color `palette`; resizes live terminals |
+| Tiling layout | `layout.json`, `layouts/*.json` | Edit `layout.json` then reload applies the workspace/pane tree live; `x5 layout save/load` manages presets. Seeded presets: `single`, `dev` |
+| Browser pane | `browser.json` | `search` template containing `{q}`, `home` URL (default home page if empty), `user_agent` (empty keeps default); home tabs reload on apply |
+| File manager | `files.json` | `show_hidden`, `start_path` (`~/...` or absolute; new panes use it, hidden toggle applies immediately) |
+| Shell | `shell/rc.sh` | Sourced by `x5sh`; set env vars and aliases (`alias ll='ls -l'`). Auto-reloads when the file changes (before the next prompt) or via `layer reload` |
+| Alpine shell | `shell/guest-rc.sh` | Used as `ENV` for interactive Alpine `/bin/sh` |
+| Tools / commands | `bin/` | Executable POSIX-sh scripts (or native binaries) first on native and guest `PATH`; override a tool name or add commands (e.g. `bin/mytool`) |
+
+`theme.json` keys are `#RRGGBB` colors: `bg`, `fg`, `cursor`, `selection`,
+`top_bar`, `panel`, `panel_alt`, `raised`, `border`, `muted`, `accent`,
+`warn`. `terminal.json` `palette` needs exactly 16 `#RRGGBB` entries.
+`layout.json` uses the same schema as `x5 layout save` (version, active
+workspace, workspace `root`/`focus`, `pane` nodes with kind
+`terminal`/`browser`/`files`, `split` nodes with `orientation` `h`/`v`,
+`ratio`, `first`, `second`).
+
+### Example: edit theme, shell command, and layout from inside X5
+
+```sh
+cd "$X5_LAYER_DIR"
+
+# 1. Theme: write a blue/orange palette, then reload.
+echo '{"bg":"#102030","fg":"#E6EDF3","accent":"#FF8800"}' > theme.json
+x5 layer reload
+
+# 2. Shell command: add an alias, then reload shell rc.
+echo "alias p10='echo phase10-ok'" >> shell/rc.sh
+layer reload
+p10                              # prints phase10-ok
+
+# 3. Layout: two side-by-side terminals, then reload.
+echo '{"version":1,"active":0,"workspaces":[{"focus":1,"root":{"type":"split","orientation":"h","ratio":0.5,"first":{"type":"pane","kind":"terminal"},"second":{"type":"pane","kind":"terminal"}}}]}' > layout.json
+x5 layer reload
+```
+
+X5 keeps the same process while these edits reload; a theme/config/shell
+reload leaves open terminal shells running. A layout change rebuilds the
+pane tree (old pane processes close and new panes start). Your changed
+theme, layout and aliases persist across an app restart because they live
+in the layer files.
+
+### Base lock and safety
+
+- The immutable base is the installed read-only APK plus its native
+  libraries. `x5 layer base` shows the lock manifest path and entry count;
+  `x5 layer verify` checks SHA-256 hashes (`11 immutable entries` on a
+  normal arm64 build). `X5_BASE_LOCKED=1` is exported to shells.
+- Path resolution through `x5 layer edit` and the shell `layer edit`
+  rejects absolute paths/`..` escapes; for example
+  `x5 layer edit ../escape` returns `path escapes editable layer; base is
+  locked`. Symlink escapes are also rejected by canonical path checking.
+- The editable layer covers configuration/theme/layout/scripts/tools. The
+  compiled Kotlin UI and Rust shell/native code are part of the base; edit
+  those only in a source checkout and rebuild the APK on a host (optional
+  on-device full-source build toolchain is not implemented yet).
+
+## 10. Files and folders X5 uses
 
 | Path | Contents |
 |---|---|
@@ -240,11 +339,13 @@ x5agent resume all                   # also runs automatically on app start
 | `files/x5-state/` | Captured workspace/task state for backup |
 | `files/history/` | Per-pane terminal history |
 | `files/alpine/` | Extracted Alpine rootfs |
-| `files/linux-home/` (`/root` in guest) | Guest home, tools config, `.x5/harnesses`, `.x5/agents` |
+| `files/linux-home/` (`/root` in guest) | Guest home, tools config, `.x5/harnesses`, `.x5/agents`, `.x5/layer` |
+| `files/linux-home/.x5/layer/` (`$X5_LAYER_DIR`) | Editable layer: `theme.json`, `terminal.json`, `browser.json`, `files.json`, `layout.json`, `layouts/`, `shell/rc.sh`, `shell/guest-rc.sh`, `bin/` |
+| `files/x5-base.lock.json` | Immutable APK/native-library hash manifest for `x5 layer verify` |
 | `files/x5-backup/` | Backup store (`X5_BACKUP_DIR` overrides) |
 | `/sdcard` in guest, `/storage/emulated/0` | Device shared storage (needs storage access) |
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 - **Storage files are not visible:** grant All files access from the file
   manager's **Grant Storage** badge; reopen the pane.
@@ -256,5 +357,15 @@ x5agent resume all                   # also runs automatically on app start
   dark mode; night-mode changes are overridden on purpose.
 - **Sync fails offline:** local snapshots are kept; run `backup sync` again
   when a connection is available.
+- **Editable layer edit did not apply / shows errors:** run
+  `x5 layer reload` and read the error text (e.g. invalid `#RRGGBB` color,
+  `palette` not 16 colors, `browser.json` search missing `{q}`, invalid
+  layout JSON). Fix the file and reload again; a bad file is reported
+  without stopping X5. `x5 layer status` prints the layer directory and
+  config state.
+- **Base verification mismatch:** `x5 layer base` reports changed/missing
+  entries if the installed APK/native libraries differ from the recorded
+  manifest (for example after a reinstall/upgrade or tampering). Reinstall
+  the matching release APK; the base itself is read-only to the app.
 - **Check a release build:** from a development machine run
   `scripts/verify-release.sh --tests --device`.

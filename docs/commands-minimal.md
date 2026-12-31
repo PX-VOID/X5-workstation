@@ -18,10 +18,14 @@ are native Rust programs for Android arm64 (bionic).
 | `jobs`, `fg`, `bg`, `wait` | Background job control |
 | `. FILE`, `source FILE` | Run a script in the current shell |
 | `set`, `shift`, `read`, `:`, `type` | Shell utilities (Phase 2 shell) |
-| `x5 COMMAND` | Control the app (panes, splits, focus, workspaces) over loopback (Phase 3) |
+| `x5 COMMAND` | Control the app (panes, splits, focus, workspaces, layer, layout) over loopback (Phase 3/10) |
+| `alias [NAME=VALUE ...]` | List/set shell aliases (Phase 10; set in `shell/rc.sh` too) |
+| `unalias NAME ...` / `unalias -a` | Remove alias(es) (Phase 10) |
+| `layer status\|reload\|edit REL\|list\|base\|verify\|help` | Editable layer builtin; `reload` forwards to app and reloads `shell/rc.sh` (Phase 10) |
 
-Status: all built-ins above are implemented in `rust/x5-shell` (Phase 2/3).
-No functions, `case`, or heredocs yet.
+Status: all built-ins above are implemented in `rust/x5-shell` (Phase 2/3/10).
+`x5sh` sources `$X5_LAYER_DIR/shell/rc.sh` at start and auto-reloads it on
+change. No functions, `case`, or heredocs yet.
 
 ## `x5` app control commands (Phase 3)
 
@@ -40,6 +44,8 @@ from `X5_CTL_TOKEN`; responses print `ok: ...` or `err: ...`.
 | `close` | Close focused pane |
 | `workspace N\|new`, `new-ws`, `ws ...` | Switch/create workspace |
 | `save` | Save layout now |
+| `layer status\|reload\|base\|verify\|list\|edit REL` | Inspect/reload editable layer or print a layer path; escapes rejected (`base is locked`) |
+| `layout list\|save [NAME]\|load NAME\|reload` | List/save/load layout presets or reload live `layer/layout.json` |
 | `help` | List commands |
 
 ## Core file and text commands (Phase 2)
@@ -154,3 +160,13 @@ Task metadata/logs are under `linux-home/.x5/agents` and `x5-state/agents`;
 backup `state-dump` captures both.
 
 See also the comprehensive [X5 project report](project-report.md) for full architecture, phase history, measurements, and future plans (Phases 9–12).
+
+## Editable layer commands and paths (Phase 10)
+
+Layer path: `files/linux-home/.x5/layer` host (guest `/root/.x5/layer`,
+`$X5_LAYER_DIR`). Files: `theme.json`, `terminal.json`, `browser.json`,
+`files.json`, `layout.json`, `layouts/*.json`, `shell/rc.sh`,
+`shell/guest-rc.sh`, `bin/` (POSIX-sh scripts or ELF binaries first on
+PATH and overriding tools). Base lock manifest: `files/x5-base.lock.json`
+(APK + native libs SHA-256, 11 entries). See `docs/user-help.md` section 9
+for edit-and-reload examples.

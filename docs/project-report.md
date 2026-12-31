@@ -1,14 +1,14 @@
 # X5 — Full Project Report
 
-Date: 2026-12-30
+Date: 2026-12-31
 Repository: https://github.com/PX-VOID/X5-workstation
-Latest public release: `v0.8.0-phase8` (versionCode 9, versionName `0.8.0-phase8`)
-Current working tree: Phase 9 done on TB330FU (`0.9.0-phase9`, versionCode 10); low-end Android 8+ matrix open; Phase 10 next (not yet released)
+Latest public release: `v0.10.0-phase10` (versionCode 11, versionName `0.10.0-phase10`)
+Current working tree: Phase 10 done on TB330FU (`0.10.0-phase10`, versionCode 11); low-end Android 8+ matrix open; Phase 11 next
 
 This is the comprehensive reference report for X5: what the project is, how
 it works, why the main pieces were built the way they are, how the work was
 done and verified, what is still incomplete, and how the remaining phases
-(9–12) are intended to be built.
+(10–12) are intended to be built.
 
 It is written to be analyzable and honest about evidence:
 
@@ -582,6 +582,45 @@ Generated `jniLibs` and build outputs are not committed.
 - **Terminal support**: `TerminalView` adds bracketed paste (DECSET 2004),
   colon-form SGR colors (`38:2::r:g:b`, `38:5:n`) and DCS/APC/PM/SOS string
   skipping so agent TUIs render/accept input correctly.
+
+### 5.11 Editable layer and base lock (Phase 10)
+
+- **Base**: compiled APK (dex/resources/Alpine asset) + 10 native `.so`
+  libraries installed read-only by Android. `Layer.kt` writes a SHA-256
+  manifest (`files/x5-base.lock.json`) of the APK and native libs (11
+  entries), refreshes it read-only on app version changes, and verifies it
+  with `x5 layer verify`/`base`; `X5_BASE_LOCKED=1` is exported.
+- **Layer**: `files/linux-home/.x5/layer` (guest `/root/.x5/layer`,
+  `$X5_LAYER_DIR`) seeded with valid defaults and user files preserved.
+  Files: `theme.json` (12 palette colors), `terminal.json` (font size,
+  scrollback, 16-color ANSI palette), `layout.json` + `layouts/*.json`
+  (live tiling layout and presets, migrated from pre-Phase-10 prefs),
+  `browser.json` (search template, home, UA), `files.json` (hidden,
+  start path), `shell/rc.sh` (env/aliases, auto-reloaded), optional
+  `shell/guest-rc.sh` (`ENV` for Alpine sh), and `bin/` (POSIX scripts or
+  ELF tools first on native and guest PATH, overriding built-ins/tools).
+- **Live reload**: `x5 layer reload` (and top-bar `LY`) reloads JSON
+  configs, applies a changed `layout.json`, reports errors without
+  crashing, bumps revision, and refreshes theme/chrome/panes; `Theme` and
+  `LayerConfig` drive `TerminalView` metrics/colors/scrollback,
+  `MainActivity` chrome/chips/launcher, `BrowserPane` and
+  `FileManagerPane`; `Pane.applyLayerConfig()` propagates. `x5 layout
+  list|save [NAME]|load NAME|reload` manages presets/live layout.
+- **Shell/tools**: `x5sh` adds `alias`/`unalias` with expansion and a
+  `layer` builtin forwarding status/reload/base/verify/list/edit over the
+  control channel, confines `layer edit` paths, sources `shell/rc.sh`
+  at start and auto-reloads on mtime/size change before prompts, and
+  resolves layer `bin/` before applet/x5fm/backup/agent/linux dispatch.
+  `x5-linux` exports `X5_LAYER_DIR`/`X5_BASE_LOCKED`, prepends
+  `/root/.x5/layer/bin` to guest PATH and uses `shell/guest-rc.sh` as
+  interactive `ENV`.
+- **Verification**: `scripts/test-layer.sh` host integration tests
+  (defaults JSON, rc/aliases/bin override, alias builtin, path guard,
+  interactive auto-reload) wired into `scripts/verify-release.sh --tests`;
+  TB330FU release verified live theme, alias, layout changes from inside
+  X5 with same PID, base verify/escape rejection, and restart persistence
+  (`docs/phase10-report.md`, `phase10-*.png`). Optional on-device
+  full-source rebuild flow remains deferred.
 
 ---
 
@@ -1198,6 +1237,8 @@ GitHub releases:
 | 6.1 optimized/dark | release | 5,011,697 B | 347 ms terminal-only | ~27.1 MB (3 procs) |
 | 7 backup + git sync | release | 5,267,243 B | 406 ms terminal-only | ~27.4 MB (3 procs) |
 | 8 AI harnesses + agents | release | **5,512,440 B** | **392 ms** terminal-only | **~26.2 MB** (3 procs) |
+| 9 line editor + terminal/input fixes | release | 5,518,772 B | 421 ms terminal-only | ~25.6 MB terminal-only; 74.0 MB with browser + fm |
+| 10 editable layer + base lock | release | 5,535,576 B | 332 ms restored 2-pane custom theme | 27.8 MB (2-pane custom theme) |
 
 Note: cold-start and PSS values depend on restored layout (WebView panes
 add large memory/startup cost). Always compare like-for-like layouts.
@@ -1303,10 +1344,9 @@ The Phase 8 increase over Phase 7 is essentially `libx5agent.so`
 
 **Shell/terminal:**
 
-- Shell lacks functions, `case`, heredocs; arithmetic simple; no readline
-  editing or arrow-key history recall (per-pane command history is
-  appended to `files/history/term-*` via `X5_HISTORY_FILE` and seeded on
-  backup restore for continuity/agents); interactive stop notice hardcoded
+- Shell has a small line editor (Phase 9) and per-pane history; it lacks
+  functions, `case`, heredocs, wrapped-line editing/Tab completion;
+  arithmetic is simple; interactive stop notice is hardcoded
   `[1]+ Stopped`.
 - Terminal lacks cursor blinking; OSC mostly ignored; only implemented VT
   sequences handled; selection disabled on alternate screen; scrollback
@@ -1361,6 +1401,20 @@ The Phase 8 increase over Phase 7 is essentially `libx5agent.so`
   `harness.json` fields.
 - Guest `/root` is `files/linux-home`; agent tasks run through `x5-linux`
   when the command is not a host/absolute executable.
+
+**Editable layer (Phase 10):**
+
+- Coverage is config/theme/layout/scripts/tools; compiled Kotlin UI and
+  Rust shell/native code cannot be edited or rebuilt on-device in this pass
+  (optional source-build toolchain flow deferred).
+- Layout reload recreates the pane tree and closes old pane processes;
+  theme/config/shell reload keeps shells running. `files.json` start_path
+  applies to new panes; show_hidden applies live.
+- Base-lock manifest is app-private and acts as integrity/path guard while
+  Android enforces the read-only APK; it is not a boundary against a
+  compromised app sandbox.
+- Built-in browser home HTML keeps its own dark styling; WebView page content
+  follows WebView dark mode rather than the layer palette.
 
 **Backup and sync:**
 
@@ -1635,6 +1689,22 @@ X5 and shown after reload; X5 keeps running during editable-layer edits; base
 cannot be changed from editable layer; optional source-edit path demonstrably
 builds/installs a modified build on device.
 
+**Status (2026-12-31):** editable-layer implementation and base lock done
+and verified on TB330FU (`0.10.0-phase10`, versionCode 11) + host tests;
+screenshots `phase10-*.png`; details `docs/phase10-report.md` and
+`docs/user-help.md`. In-X5 theme edit, shell rc alias + layer `bin` script
+and 2-pane `layout.json` edit all applied live via `x5 layer reload` with
+the same app PID; `x5 layout save/load` worked; force-stop/relaunch restored
+them; `x5 layer verify` showed `base: locked and verified (11 immutable
+entries)` and `x5 layer edit ../escape` was rejected. Release APK
+5,535,576 B (SHA-256
+`de398df1d12cd38fea24b7e0855e059c267c9b77b1650586ae274df29c563031`),
+cold start 320/332/340 ms (median 332 ms), PSS 27,811 kB / RSS 133,908 kB
+on restored 2-pane custom layout. The optional on-device full-source
+edit/rebuild toolchain flow is **not implemented** and remains deferred;
+compiled Kotlin/Rust source is part of the host-built APK base. Layout
+reload rebuilds panes; theme/config/shell reloads keep shells running.
+
 ### Phase 11 — Snapshots and self-heal
 
 **Goal:** if a change breaks X5, restore to the last good state safely.
@@ -1812,10 +1882,12 @@ These are genuinely undecided or need future work/data:
 3. **Phase 9 budgets and hardware:** exact APK/RAM/startup/battery budgets
    beyond provisional Phase 1 limits; availability of real low-end Android
    8+ arm64 test devices.
-4. **Phase 10 editable-layer architecture:** what technology/API the
-   editable layer uses under the small immutable core; how extreme
-   customization and hot reload work; how the optional on-device full-source
-   build toolchain is packaged/downloaded and what size/RAM it needs.
+4. **Phase 10 editable-layer architecture:** the config/theme/layout/
+   script/tool layer (JSON files, shell rc, `bin/`) and live reload are
+   implemented and device-verified (`docs/phase10-report.md`). Remaining
+   open piece: whether/how to build the optional on-device full-source
+   edit + Android SDK/Rust/JDK rebuild/install flow, and what size/RAM it
+   needs.
 5. **Phase 11 snapshot retention:** how many snapshots to keep; whether
    rootfs is ever included beyond the default code/config scope (currently
    excluded by default).
@@ -1848,6 +1920,7 @@ These are genuinely undecided or need future work/data:
 | `docs/phase7-report.md` | Versioned backup store, task state, git sync, measurements |
 | `docs/phase8-report.md` | Optional harness registry, agent tasks, resume, RSS/CPU limits, measurements |
 | `docs/phase9-report.md` | Performance, terminal/input fixes, release verification, measurements, device matrix |
+| `docs/phase10-report.md` | Editable layer, base lock, edit/reload flow, device verification, measurements |
 | `docs/user-help.md` | User help: shortcuts, terminal editing, commands, sync, harnesses, troubleshooting |
 | `docs/test-matrix.md` | Device classes and checks |
 | `docs/commands-minimal.md` | Shell built-ins, `x5` commands, core commands, runtime tools |
@@ -1876,17 +1949,19 @@ In `docs/screenshots/`:
   `phase8-freebuff.png`, `phase8-opencode-tui.png`, `phase8-resume.png`,
   `phase8-limits.png`, `phase8-cpu.png`, `phase8-storage.png`
 - Phase 9: `phase9-lineedit.png`, `phase9-history.png`, `phase9-reverse.png`
+- Phase 10: `phase10-theme-reload.png`, `phase10-shell-reload.png`,
+  `phase10-layout-reload.png`, `phase10-base-lock.png`, `phase10-restart.png`
 
 ### 16.3 Latest release details
 
 | Field | Value |
 |---|---|
-| Tag / release | `v0.8.0-phase8` |
-| Release URL | https://github.com/PX-VOID/X5-workstation/releases/tag/v0.8.0-phase8 |
-| Asset | `x5-v0.8.0-phase8-arm64.apk` |
-| Size | 5,512,440 bytes (5.26 MiB) |
-| SHA-256 | `ebe8b279fef01e522e344c7d2b2f8e66b17c6db26d3a72e5e42e68ea5e043643` |
-| Version | versionCode 9, versionName `0.8.0-phase8` |
+| Tag / release | `v0.10.0-phase10` |
+| Release URL | https://github.com/PX-VOID/X5-workstation/releases/tag/v0.10.0-phase10 |
+| Asset | `x5-v0.10.0-phase10-arm64.apk` |
+| Size | 5,535,576 bytes (5.28 MiB) |
+| SHA-256 | `de398df1d12cd38fea24b7e0855e059c267c9b77b1650586ae274df29c563031` |
+| Version | versionCode 11, versionName `0.10.0-phase10` |
 | Requirements | Android 8.0+ (API 26), arm64-v8a only |
 | Signing | Local Android debug key (sideloading; private release key pending decision) |
 
@@ -1918,6 +1993,11 @@ backup restore latest
 backup remote set /sdcard/x5remote.git main   # or any git URL
 backup sync "note"
 
+# Editable layer (inside X5 terminal)
+x5 layer status
+x5 layer reload
+x5 layout list
+
 # Optional harnesses and agent tasks (inside X5 terminal)
 x5agent harness list
 x5agent harness install opencode
@@ -1929,4 +2009,4 @@ x5agent log <id> --follow
 
 ---
 
-*End of report. Last updated: 2026-12-30.*
+*End of report. Last updated: 2026-12-31.*

@@ -8,7 +8,7 @@
 
 ## 🎯 **X5: A lightweight Linux-style dev environment for Android 8.0+ devices**
 
-**X5 transforms restricted Android devices into a full local development environment** — featuring a terminal, tiling window manager, browser, two file managers, local versioned backup and git device sync, an on-demand proot Alpine tools runtime (`git`, `nano`, Python), and an optional on-demand AI harness/agent manager with resumable tasks and RSS/CPU limits (OpenCode, Freebuff, Luna-ready), all packaged in a single ~5.26 MB optimized release APK. Built with Kotlin and Rust, arm64-v8a only, minSdk 26.
+**X5 transforms restricted Android devices into a full local development environment** — featuring a terminal, tiling window manager, browser, two file managers, local versioned backup and git device sync, an on-demand proot Alpine tools runtime (`git`, `nano`, Python), and an optional on-demand AI harness/agent manager with resumable tasks and RSS/CPU limits (OpenCode, Freebuff, Luna-ready), all packaged in a single ~5.28 MB optimized release APK. Built with Kotlin and Rust, arm64-v8a only, minSdk 26.
 
 **Keywords:** Android development, Linux terminal, tiling window manager, Android app, Rust, Kotlin, arm64, dev environment, mobile development, partial OS, lightweight APK, no-root development, Android shell, file manager, WebView browser, GitHub repository, open source
 
@@ -19,7 +19,7 @@
 [![arm64-v8a](https://img.shields.io/badge/ABI-arm64--v8a-blue)](#requirements)
 [![Kotlin 2.1](https://img.shields.io/badge/Kotlin-2.1-7F52FF?logo=kotlin&logoColor=white)](#architecture)
 [![Rust](https://img.shields.io/badge/Rust-native-000000?logo=rust&logoColor=white)](#architecture)
-[![Phase 8](https://img.shields.io/badge/status-phase%208%20%C2%B7%20AI%20harnesses%20%26%20agents-brightgreen)](#status)
+[![Phase 10](https://img.shields.io/badge/status-phase%2010%20%C2%B7%20editable%20layer-brightgreen)](#status)
 [![Release](https://img.shields.io/github/v/release/PX-VOID/X5-workstation?label=release&color=2ea043)](https://github.com/PX-VOID/X5-workstation/releases/latest)
 
 </div>
@@ -55,6 +55,12 @@ workspace:
   metadata/logs, survive app restarts and resume, and are bounded by
   RAM-tuned RSS soft/hard limits and CPU nice throttling. Luna and custom
   harnesses plug in through a manifest/adapter.
+- **Editable layer, immutable base.** Customize X5 from inside X5: edit
+  theme/terminal colors and font, pane layout, browser/file-manager
+  settings, shell rc/aliases, and custom tool scripts under
+  `linux-home/.x5/layer`; reload live (`LY` button, `x5 layer reload`,
+  `layer reload`) without closing the app. The compiled APK base stays
+  read-only and its manifest is hash-verified.
 - **Small on purpose.** No AndroidX, no third-party app dependencies, arm64
   only, `minSdk 26`.
 
@@ -71,7 +77,7 @@ workspace:
 | 7 | Local backup and device sync | ✅ Done · `0.7.0-phase7` (release) |
 | 8 | AI harness and agent optimizations | ✅ Done · `0.8.0-phase8` (release) |
 | 9 | Performance and testing | ✅ Done on TB330FU (T5) · `0.9.0-phase9`; low-end Android 8+ matrix open |
-| 10 | Full in-app customization | Planned |
+| 10 | Full in-app customization (editable layer + base lock) | ✅ Done · `0.10.0-phase10` (TB330FU + host tests) |
 | 11 | Snapshots and self-heal | Planned |
 | 12 | Final integration and release | Planned |
 
@@ -111,7 +117,7 @@ measurements in [`docs/`](docs/).
 
 | Path | Contents |
 |---|---|
-| `app/` | Kotlin app: tiling layout, panes, terminal view, browser, file manager, control server |
+| `app/` | Kotlin app: tiling layout, panes, terminal view, browser, file manager, control server, editable layer (`Layer.kt`) |
 | `rust/x5-shell/` | POSIX `sh`-compatible shell (`x5sh`) |
 | `rust/x5-coreutils/` | Core commands (`x5core`) |
 | `rust/x5-fs/` | Shared file operations crate |
@@ -351,6 +357,43 @@ x5agent resume all                   # run automatically at app startup too
   or `harness.json`; any `.x5/harnesses/<id>/harness.json` is discovered
   automatically. `x5agent env` prints the harness environment.
 
+**Editable layer (customize X5 from inside X5)**
+
+The editable layer lives at `linux-home/.x5/layer` (guest
+`/root/.x5/layer`; path in `$X5_LAYER_DIR`). It is seeded on first launch
+with valid defaults; edit files in a terminal pane (e.g. `nano
+$X5_LAYER_DIR/theme.json`) and reload without closing X5:
+
+```sh
+x5 layer status                 # layer revision, config errors, paths
+x5 layer reload                 # reload theme/config + layout.json + shell rc
+layer reload                    # same from the shell builtin (also reloads rc)
+x5 layer edit theme.json        # resolved path inside the layer; rejects escapes
+x5 layer verify | base          # immutable APK/native lib base lock check
+x5 layout list | save [NAME] | load NAME | reload
+```
+
+| Layer file | Controls |
+|---|---|
+| `theme.json` | UI/terminal palette (`#RRGGBB`: `bg`, `fg`, `cursor`, `selection`, `top_bar`, `panel`, `panel_alt`, `raised`, `border`, `muted`, `accent`, `warn`) |
+| `terminal.json` | Terminal `font_size` (8–32), `scrollback` (100–10000), optional 16-color `palette` |
+| `layout.json` | Live tiling layout (`version`, `active`, `workspaces[].root/focus`); same schema as `x5 layout save` |
+| `layouts/*.json` | Preset layouts (`single.json`, `dev.json`, plus any saved with `x5 layout save NAME`) |
+| `browser.json` | `search` template with `{q}`, `home` URL, `user_agent` |
+| `files.json` | `show_hidden`, `start_path` |
+| `shell/rc.sh` | Sourced by `x5sh`; env vars, `alias`/`unalias`, custom commands; auto-reloads on change |
+| `shell/guest-rc.sh` | Optional `ENV` rc for interactive Alpine `/bin/sh` |
+| `bin/` | Executable POSIX-sh scripts or native binaries first on native/guest `PATH`; override tools or add commands |
+
+The base is the compiled APK + native libraries, installed read-only by
+Android. A hash manifest (`files/x5-base.lock.json`) is checked by
+`x5 layer verify`/`base`; `X5_BASE_LOCKED=1` is exported to shells, layer
+path resolution rejects `..`/symlink escapes, and edits through the layer
+cannot modify the APK or native libraries. The layer covers config/theme/
+layout/scripts/commands; editing compiled Kotlin/Rust source and rebuilding
+on-device is not implemented. See `docs/user-help.md` for the full
+edit-and-reload walkthrough.
+
 ## Measurements
 
 On a Lenovo TB330FU (Android 14, arm64, 8 GB RAM):
@@ -365,6 +408,7 @@ On a Lenovo TB330FU (Android 14, arm64, 8 GB RAM):
 | 7 — backup + git sync | **release** | **5.27 MB** | **406 ms** | **~27.4 MB** |
 | 8 — AI harnesses + agents | **release** | **5.26 MB** | **392 ms** | **~26.2 MB** |
 | 9 — line editor, terminal/input fixes | **release** | **5.26 MB** | **421 ms** | **~25.6 MB** |
+| 10 — editable layer + base lock | **release** | **5.28 MB** | **332 ms** | **~27.8 MB** |
 
 WebView memory dominates when browser panes are open (a restored 3-pane
 terminal + WebView + file manager layout started in ~704 ms median; Phase 9
@@ -376,8 +420,10 @@ on-demand tools add their own processes (Python ~7 MB PSS; OpenCode
 after a reply; Freebuff `--version` 107 MB, `doctor` 155 MB). On-device
 rootfs is ~70.7 MB with `git nano python3`; installed harnesses add
 OpenCode ~209 MB + config ~14 MB and Freebuff ~134 MB + config ~8 KB
-(~355 MB `/root` total in the tested install). Numbers and methods per
-phase are in the reports below.
+(~355 MB `/root` total in the tested install). Phase 10 cold start
+(320/332/340 ms, restored 2-pane layout with an edited theme) and PSS
+27,811 kB / RSS 133,908 kB were measured on TB330FU with the same
+freeform window. Numbers and methods per phase are in the reports below.
 
 ## Documentation
 
@@ -394,7 +440,8 @@ phase are in the reports below.
 | [`docs/phase7-report.md`](docs/phase7-report.md) | Versioned backup store, task state, git device sync, measurements |
 | [`docs/phase8-report.md`](docs/phase8-report.md) | Optional harness registry/installers, agent tasks, resume, RSS/CPU limits, measurements |
 | [`docs/phase9-report.md`](docs/phase9-report.md) | Performance, terminal/input fixes, release verification, measurements, device matrix |
-| [`docs/user-help.md`](docs/user-help.md) | User help: shortcuts, terminal editing, commands, sync, harnesses, troubleshooting |
+| [`docs/phase10-report.md`](docs/phase10-report.md) | Editable layer, base lock, edit/reload flow, device verification, measurements |
+| [`docs/user-help.md`](docs/user-help.md) | User help: shortcuts, terminal editing, commands, sync, harnesses, customization, troubleshooting |
 | [`docs/test-matrix.md`](docs/test-matrix.md) | Device classes and per-phase checks |
 | [`docs/commands-minimal.md`](docs/commands-minimal.md) | Shell, core command, and `x5` reference |
 
@@ -410,14 +457,27 @@ phase are in the reports below.
 4. **Performance and testing** — done on TB330FU in Phase 9: terminal
    escape/input fixes, shell line editor, `verify-release.sh`, user help; low-end
    Android 8+ device matrix still open.
-5. **Customization and self-heal** — edit X5 from inside X5, snapshot before
-   changes, boot back to the last good state.
+5. **Customization** — done in Phase 10: editable theme/terminal/layout/
+   browser/file-manager configs, shell rc/aliases and tool scripts, live
+   reload, and an immutable hash-verified APK base. **Self-heal** (Phase 11)
+   — snapshot before changes and boot back to the last good state — is next.
 
 See also the comprehensive [X5 project report](docs/project-report.md) for full architecture, phase history, measurements, and future plans (Phases 9–12).
 
 ## Known limits
 
 - `arm64-v8a` only; no 32-bit or x86 devices in production builds.
+- Editable layer scope is config/theme/layout/scripts/tools: theme,
+  terminal typography/scrollback/palette, layout JSON, browser search/
+  home/UA, file-manager start path/hidden files, `shell/rc.sh` aliases/env
+  and `bin/` scripts. Compiled Kotlin UI or Rust shell/native code is part of
+  the immutable APK base and cannot be edited or rebuilt on-device in this
+  phase (the optional on-device full-source toolchain flow is not built).
+  The base lock manifest lives in app-private storage and is checkable by
+  the app-uid shell, while Android enforces the read-only installed APK;
+  it is an integrity/tamper check and path guard, not a security boundary
+  against a compromised app sandbox. Layout reload recreates panes (closes
+  old pane processes); theme/config reload keeps panes and shells running.
 - WebView cannot render PDF from `file://`.
 - One file at a time in the file managers; no multi-select or copy progress.
 - No SAF picker; storage is X5 storage plus device storage with all-files
